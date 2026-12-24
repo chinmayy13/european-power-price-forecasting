@@ -348,12 +348,10 @@ function start(data) {
     const b = time(i1);
     const sameMonth = a.getUTCMonth() === b.getUTCMonth();
     const span = sameMonth ? `${a.getUTCDate()}\u2013${dayLong(b)}` : `${dayShort(a)} \u2013 ${dayLong(b)}`;
-    readout.replaceChildren(
-      H('b', null, span),
-      document.createTextNode(` · ${int.format(state.len)} h · MAE in view `),
-      H('b', null, (err / state.len).toFixed(2)),
-      document.createTextNode(' €/MWh'),
-    );
+    // The error and its unit stay on one line when the readout wraps.
+    const mae = H('span', 'nowrap');
+    mae.append('MAE in view ', H('b', null, (err / state.len).toFixed(2)), ' €/MWh');
+    readout.replaceChildren(H('b', null, span), ` · ${int.format(state.len)} h · `, mae);
     $$('.seg button').forEach((btn) => {
       const want = btn.dataset.len === 'all' ? N : +btn.dataset.len;
       btn.setAttribute('aria-pressed', String(want === state.len));
