@@ -67,5 +67,7 @@ Running the pipeline generates:
 ## Notes
 
 - Raw dataset is not included due to size; data can be downloaded from Open Power System Data
+- `rolling_mean_24` is the mean price of the 24 hours before the hour being forecast
+- `case_study_report.pdf` was written from an earlier run: it gives 33.97 €/MWh for the example hour, the current outputs give 33.96
 - This is a prototype and not a production trading model
 - The model relies heavily on lagged prices and uses actual generation instead of forecasted fundamentals

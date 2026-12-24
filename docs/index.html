@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fair value for German day-ahead power · DE-LU price forecast</title>
-<meta name="description" content="An hourly day-ahead price forecast for the Germany-Luxembourg power market, read as fair value and compared with the market price to give a long or short signal. XGBoost, 2.27 €/MWh mean absolute error on 3,475 unseen hours.">
+<meta name="description" content="An hourly day-ahead price forecast for the Germany-Luxembourg power market, read as fair value and compared with the market price to give a long or short signal. XGBoost, 2.27 €/MWh mean absolute error on 3,476 unseen hours.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://chinmayy13.github.io/european-power-price-forecasting/">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Fair value for German day-ahead power">
-<meta property="og:description" content="An hourly price forecast for the DE-LU bidding zone, read as fair value and compared with the market price. 2.27 €/MWh error on 3,475 unseen hours, against 3.60 for persistence.">
+<meta property="og:description" content="An hourly price forecast for the DE-LU bidding zone, read as fair value and compared with the market price. 2.27 €/MWh error on 3,476 unseen hours, against 3.60 for persistence.">
 <meta property="og:url" content="https://chinmayy13.github.io/european-power-price-forecasting/">
 <meta property="og:image" content="https://chinmayy13.github.io/european-power-price-forecasting/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -95,15 +95,15 @@
       <div class="ticket-spark" id="hero-spark" role="img" aria-label="Market price and model forecast over the last three days of the test set"></div>
       <dl>
         <div><dt><span class="key key-market"></span>Market price</dt><dd><span data-bind="last-market">34.40</span> <small>€/MWh</small></dd></div>
-        <div><dt><span class="key key-model"></span>Model forecast</dt><dd><span data-bind="last-model">33.97</span> <small>€/MWh</small></dd></div>
-        <div><dt>Difference</dt><dd><span data-bind="last-diff">−0.43</span> <small>€/MWh</small></dd></div>
+        <div><dt><span class="key key-model"></span>Model forecast</dt><dd><span data-bind="last-model">33.96</span> <small>€/MWh</small></dd></div>
+        <div><dt>Difference</dt><dd><span data-bind="last-diff">−0.44</span> <small>€/MWh</small></dd></div>
       </dl>
       <p class="verdict" data-bind="last-verdict" data-signal="short">
         <svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>
         <strong>Short power</strong>
         <span>forecast below market</span>
       </p>
-      <p class="ticket-note">The example from the case study report.</p>
+      <p class="ticket-note">The example hour of the case study report, which shows 33.97 from an earlier run.</p>
     </aside>
   </div>
 
@@ -119,11 +119,11 @@
       </div>
       <div>
         <dt>Test hours, 9 May to 30 Sep 2020, not seen in training</dt>
-        <dd><span data-bind="n-test">3,475</span></dd>
+        <dd><span data-bind="n-test">3,476</span></dd>
       </div>
       <div>
         <dt>Hourly rows after cleaning, Oct 2018 to Sep 2020</dt>
-        <dd><span data-bind="n-rows">17,540</span></dd>
+        <dd><span data-bind="n-rows">17,545</span></dd>
       </div>
     </dl>
   </div>
@@ -206,7 +206,7 @@
         <li>
           <span class="step-name">Clean</span>
           <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/data_cleaning.py">src/data_cleaning.py</a>
-          <span class="step-text">Sorts by time, drops incomplete hours and counts duplicate timestamps. <span data-bind="n-rows">17,540</span> rows remain.</span>
+          <span class="step-text">Sorts by time, drops incomplete hours and counts duplicate timestamps. <span data-bind="n-rows">17,545</span> rows remain.</span>
         </li>
         <li>
           <span class="step-name">Features</span>
@@ -283,7 +283,7 @@
       </figure>
 
       <h3 class="h-sub">Quality checks</h3>
-      <p class="measure">Before training, the pipeline drops incomplete hours, counts duplicate timestamps and missing values, and writes summary statistics to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/data_quality_report.txt"><code>qa_output/<wbr>data_quality_report.txt</code></a>. The report of the run behind this page lists <span data-bind="n-rows">17,540</span> rows with no missing values.</p>
+      <p class="measure">Before training, the pipeline drops incomplete hours, counts duplicate timestamps and missing values, and writes summary statistics to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/data_quality_report.txt"><code>qa_output/<wbr>data_quality_report.txt</code></a>. The report of the run behind this page lists <span data-bind="n-rows">17,545</span> rows with no missing values.</p>
       <div class="table-scroll flush" data-scroller="Summary statistics from the QA report">
         <table class="plain stats" id="qa-table">
           <caption>Summary statistics from the QA report</caption>
@@ -291,12 +291,12 @@
             <tr><th scope="col"><span class="vh">Statistic</span></th><th scope="col">Price <small>€/MWh</small></th><th scope="col">Load <small>MW</small></th><th scope="col">Wind <small>MW</small></th><th scope="col">Solar <small>MW</small></th></tr>
           </thead>
           <tbody>
-            <tr data-stat="mean"><th scope="row">Mean</th><td>35.81</td><td>54,500</td><td>14,372</td><td>5,007</td></tr>
-            <tr data-stat="std"><th scope="row">Std. deviation</th><td>18.14</td><td>9,417</td><td>10,315</td><td>7,654</td></tr>
+            <tr data-stat="mean"><th scope="row">Mean</th><td>35.81</td><td>54,496</td><td>14,372</td><td>5,005</td></tr>
+            <tr data-stat="std"><th scope="row">Std. deviation</th><td>18.14</td><td>9,419</td><td>10,315</td><td>7,653</td></tr>
             <tr data-stat="min"><th scope="row">Minimum</th><td>−90.01</td><td>32,425</td><td>136</td><td>0</td></tr>
-            <tr data-stat="25%"><th scope="row">25%</th><td>26.72</td><td>46,842</td><td>6,174</td><td>0</td></tr>
-            <tr data-stat="50%"><th scope="row">Median</th><td>36.15</td><td>54,380</td><td>11,728</td><td>156</td></tr>
-            <tr data-stat="75%"><th scope="row">75%</th><td>46.03</td><td>62,215</td><td>20,340</td><td>8,003</td></tr>
+            <tr data-stat="25%"><th scope="row">25%</th><td>26.71</td><td>46,827</td><td>6,174</td><td>0</td></tr>
+            <tr data-stat="50%"><th scope="row">Median</th><td>36.15</td><td>54,375</td><td>11,728</td><td>155</td></tr>
+            <tr data-stat="75%"><th scope="row">75%</th><td>46.03</td><td>62,214</td><td>20,347</td><td>8,003</td></tr>
             <tr data-stat="max"><th scope="row">Maximum</th><td>200.04</td><td>73,744</td><td>46,064</td><td>32,947</td></tr>
           </tbody>
         </table>
@@ -314,7 +314,7 @@
       <div class="cols">
         <div>
           <p>The target is the hourly day-ahead price. As a benchmark I use persistence, which assumes the price equals the price of the hour before. The model is an XGBoost regression with 100 trees, a depth of 5 and a learning rate of 0.1.</p>
-          <p>The model is trained on the first 80% of hours and evaluated on the last 20%, <span data-bind="n-test">3,475</span> hours from 9 May to 30 September 2020, as an out-of-sample test set.</p>
+          <p>The model is trained on the first 80% of hours and evaluated on the last 20%, <span data-bind="n-test">3,476</span> hours from 9 May to 30 September 2020, as an out-of-sample test set.</p>
           <p>I chose XGBoost because it works well with structured tabular data and handles nonlinear relationships between features.</p>
         </div>
         <div>
@@ -328,7 +328,7 @@
               </div>
               <div class="bar-row" role="listitem">
                 <span class="bar-label">XGBoost model</span>
-                <span class="bar-track"><span class="bar bar-model" data-bar="mae-model" style="--w: 63.1%"></span></span>
+                <span class="bar-track"><span class="bar bar-model" data-bar="mae-model" style="--w: 63.0%"></span></span>
                 <span class="bar-value" data-bind="mae-model">2.27</span>
               </div>
             </div>
@@ -344,7 +344,7 @@
           <tr role="row">
             <th scope="row" role="rowheader">Price memory</th>
             <td role="cell"><code>price_lag_1</code> <code>price_lag_24</code> <code>rolling_mean_24</code></td>
-            <td role="cell">The price one hour and one day earlier, and a 24-hour rolling average of the price</td>
+            <td role="cell">The price one hour and one day earlier, and the average price of the 24 hours before</td>
           </tr>
           <tr role="row">
             <th scope="row" role="rowheader">Fundamentals</th>
@@ -388,8 +388,8 @@
           <p class="desk-when"><span class="tag" id="desk-tag">Last hour</span> <span id="desk-when">30 Sep 2020, 22:00 UTC</span></p>
           <dl>
             <div><dt>Market price</dt><dd id="desk-market">34.40 €/MWh</dd></div>
-            <div><dt>Fair value <span class="roomy">(model)</span></dt><dd id="desk-model">33.97 €/MWh</dd></div>
-            <div><dt>Difference</dt><dd id="desk-diff">−0.43 €/MWh</dd></div>
+            <div><dt>Fair value <span class="roomy">(model)</span></dt><dd id="desk-model">33.96 €/MWh</dd></div>
+            <div><dt>Difference</dt><dd id="desk-diff">−0.44 €/MWh</dd></div>
           </dl>
           <p class="desk-verdict" id="desk-verdict" data-signal="short">
             <svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>
@@ -436,7 +436,7 @@
         </div>
         <div>
           <h3 class="h-sub">Largest miss in the test set</h3>
-          <p id="miss-text">On 21 Sep 2020 at 17:00 UTC the market price was 200.04&nbsp;€/MWh and the forecast 92.11.</p>
+          <p id="miss-text">On 21 Sep 2020 at 17:00 UTC the market price was 200.04&nbsp;€/MWh and the forecast 92.89.</p>
           <p><button type="button" class="linkish" id="miss-pin">Pin this hour</button></p>
         </div>
       </div>
@@ -452,22 +452,22 @@
       <h2 id="model-title">What the model relies on</h2>
       <div class="cols">
         <div>
-          <p>Feature importance analysis shows that the price of the previous hour is the most influential feature, with <span data-bind="imp-top">0.878</span> of the total. Net load, the hour of the day and the price 24 hours earlier follow.</p>
+          <p>Feature importance analysis shows that the price of the previous hour is the most influential feature, with <span data-bind="imp-top">0.884</span> of the total. Net load, the hour of the day and the price 24 hours earlier follow.</p>
           <p>This is consistent with how electricity markets behave: prices show strong short-term autocorrelation, net load reflects the balance between demand and renewable supply, and the hour captures intraday demand patterns.</p>
         </div>
         <div>
           <figure class="fig" id="fig-importance">
             <div class="panel-head"><h3>Feature importance <span class="unit">share of total, XGBoost</span></h3></div>
             <div class="bars imp" id="importance" role="list">
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>price_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:100%"></span></span><span class="bar-value">0.878</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>net_load</code></span><span class="bar-track"><span class="bar bar-model" style="--w:3.76%"></span></span><span class="bar-value">0.033</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>hour</code></span><span class="bar-track"><span class="bar bar-model" style="--w:2.51%"></span></span><span class="bar-value">0.022</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>price_lag_24</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.82%"></span></span><span class="bar-value">0.016</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>solar_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.37%"></span></span><span class="bar-value">0.012</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>day_of_week</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.03%"></span></span><span class="bar-value">0.009</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>rolling_mean_24</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.03%"></span></span><span class="bar-value">0.009</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>net_load_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.91%"></span></span><span class="bar-value">0.008</span></div>
-              <div class="bar-row" role="listitem"><span class="bar-label"><code>wind_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.80%"></span></span><span class="bar-value">0.007</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>price_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:100%"></span></span><span class="bar-value">0.884</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>net_load</code></span><span class="bar-track"><span class="bar bar-model" style="--w:3.51%"></span></span><span class="bar-value">0.031</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>hour</code></span><span class="bar-track"><span class="bar bar-model" style="--w:2.49%"></span></span><span class="bar-value">0.022</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>price_lag_24</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.70%"></span></span><span class="bar-value">0.015</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>solar_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.24%"></span></span><span class="bar-value">0.011</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>net_load_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.02%"></span></span><span class="bar-value">0.009</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>day_of_week</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.90%"></span></span><span class="bar-value">0.008</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>wind_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.79%"></span></span><span class="bar-value">0.007</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>rolling_mean_24</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.79%"></span></span><span class="bar-value">0.007</span></div>
               <div class="bar-row" role="listitem"><span class="bar-label"><code>load_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.68%"></span></span><span class="bar-value">0.006</span></div>
             </div>
           </figure>
@@ -493,7 +493,7 @@
           <div class="log-tabs" role="tablist" aria-label="Logged prompts"></div>
           <div class="log-panel" id="log-panel" role="tabpanel" tabindex="0">
             <p class="log-label">Prompt</p>
-            <pre class="log-prompt">Forecast price: 33.97 €/MWh
+            <pre class="log-prompt">Forecast price: 33.96 €/MWh
 Market price: 34.40 €/MWh
 
 Explain whether this suggests bullish or bearish pressure
