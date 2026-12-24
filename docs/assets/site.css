@@ -501,7 +501,7 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--c-model); heig
   .desk { grid-template-columns: minmax(0, 1fr); }
   .desk-ticket { border-right: 0; border-bottom: 1px solid var(--rule); }
   .desk-nav { margin-top: 0; }
-  .threshold { grid-template-columns: auto minmax(0, 320px); }
+  .threshold { grid-template-columns: auto minmax(0, 320px) minmax(0, 1fr); }
   .threshold output { grid-column: 1 / -1; }
 }
 
