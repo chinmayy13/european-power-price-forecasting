@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="static">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,11 +18,18 @@
 <link rel="preload" href="assets/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
 <script>
-  // Apply the stored theme before first paint.
+  // Before first paint: leave the static form of the page (see "static" in site.css) and apply the stored theme.
   (function () {
+    var root = document.documentElement;
+    if (location.protocol === 'file:') root.classList.add('from-disk'); else root.classList.remove('static');
+    // A page script that arrives but cannot be read puts the static form back. Only while the page loads:
+    // a later error must not take away charts that are already drawn.
+    var unread = function (e) { if (/assets\/app\.js/.test(e.filename || '')) root.classList.add('static'); };
+    window.addEventListener('error', unread);
+    window.addEventListener('load', function () { window.removeEventListener('error', unread); });
     try {
       var t = localStorage.getItem('theme');
-      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      if (t === 'light' || t === 'dark') root.dataset.theme = t;
     } catch (e) {}
   })();
 </script>
@@ -73,7 +80,7 @@
     <div class="hero-text">
       <p class="kicker">Case study · German power market</p>
       <h1><span>Fair value for German</span> <span>day-ahead power</span></h1>
-      <p class="lede">An hourly price forecast for the Germany-Luxembourg bidding zone. The forecast is <mark>read as fair value and compared with the market price</mark>, which gives a long or short view for every hour. I built it to connect a forecasting model with the way it would be used in an energy trading or analytics workflow.</p>
+      <p class="lede">An hourly price forecast for the Germany-Luxembourg bidding zone. The forecast is <mark>read as fair value and compared with the market price</mark>, which gives a long or short signal. I built it to connect a forecasting model with the way it would be used in an energy trading or analytics workflow.</p>
       <p class="hero-links">
         <a href="https://github.com/chinmayy13/european-power-price-forecasting">Code on GitHub <svg width="10" height="10" aria-hidden="true"><use href="#i-ext"/></svg></a>
         <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/case_study_report.pdf">Case study report, PDF <svg width="10" height="10" aria-hidden="true"><use href="#i-ext"/></svg></a>
@@ -103,20 +110,20 @@
   <div class="wrap">
     <dl class="figures">
       <div>
-        <dd><span data-bind="mae-model">2.27</span> <small>€/MWh</small></dd>
         <dt>Mean absolute error of the model on the test set</dt>
+        <dd><span data-bind="mae-model">2.27</span> <small>€/MWh</small></dd>
       </div>
       <div>
-        <dd><span data-bind="mae-base">3.60</span> <small>€/MWh</small></dd>
         <dt>Persistence baseline on the same hours</dt>
+        <dd><span data-bind="mae-base">3.60</span> <small>€/MWh</small></dd>
       </div>
       <div>
-        <dd><span data-bind="n-test">3,475</span></dd>
         <dt>Test hours, 9 May to 30 Sep 2020, not seen in training</dt>
+        <dd><span data-bind="n-test">3,475</span></dd>
       </div>
       <div>
-        <dd><span data-bind="n-rows">17,540</span></dd>
         <dt>Hourly rows after cleaning, Oct 2018 to Sep 2020</dt>
+        <dd><span data-bind="n-rows">17,540</span></dd>
       </div>
     </dl>
   </div>
@@ -173,15 +180,12 @@
       </div>
       <div class="tip" id="tip" hidden></div>
       <figcaption>Load is the ENTSO-E day-ahead forecast; wind and solar are actual generation. Net load is what remains after subtracting wind and solar from load.</figcaption>
-      <details class="table-view" id="explorer-table">
-        <summary>Show the visible hours as a table</summary>
-        <div class="table-scroll" tabindex="0"></div>
-      </details>
     </figure>
-    <noscript>
-      <p class="noscript">The interactive charts need JavaScript. The figures from the original run are in the repository:
-        <a href="https://github.com/chinmayy13/european-power-price-forecasting/tree/main/figures">figures/</a>.</p>
-    </noscript>
+    <details class="table-view" id="explorer-table">
+      <summary>Show the visible hours as a table</summary>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="The visible hours as a table"></div>
+    </details>
+    <p class="notice when-static"><span id="load-why" role="alert">The charts on this page need JavaScript and the data file that comes with the page.</span><span class="only-disk"> A browser does not load them from a file on disk: run <code>python -m http.server --directory docs</code> and open <code>http://localhost:8000/</code>.</span> The figures from the original run are in the repository: <a href="https://github.com/chinmayy13/european-power-price-forecasting/tree/main/figures">figures/</a>.</p>
   </div>
 </section>
 
@@ -191,7 +195,7 @@
     <div class="rail"><span class="num">01</span><span class="rail-label">Pipeline</span></div>
     <div class="body">
       <h2 id="pipeline-title">From market data to a trading view</h2>
-      <p class="measure">The project is a single pipeline. Market fundamentals feed a price forecast, the forecast is read as fair value, and the gap to the market price becomes a signal with a short written explanation. Each step is a small module in the repository.</p>
+      <p class="measure">Market fundamentals feed a price forecast, the forecast is read as fair value, and the gap to the market price becomes a signal with a short written explanation. Each step is a small module in the repository; the signal rule sits in <code>main.py</code>.</p>
 
       <ol class="steps">
         <li>
@@ -202,7 +206,7 @@
         <li>
           <span class="step-name">Clean</span>
           <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/data_cleaning.py">src/data_cleaning.py</a>
-          <span class="step-text">Sorts by time, drops incomplete hours and counts duplicate timestamps. 17,540 rows remain.</span>
+          <span class="step-text">Sorts by time, drops incomplete hours and counts duplicate timestamps. <span data-bind="n-rows">17,540</span> rows remain.</span>
         </li>
         <li>
           <span class="step-name">Features</span>
@@ -212,7 +216,7 @@
         <li>
           <span class="step-name">Train</span>
           <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/train_model.py">src/train_model.py</a>
-          <span class="step-text">Fits XGBoost on the first 80 % of hours and scores a persistence baseline on the rest.</span>
+          <span class="step-text">Fits XGBoost on the first 80% of hours and scores a persistence baseline on the rest.</span>
         </li>
         <li>
           <span class="step-name">Forecast</span>
@@ -221,13 +225,13 @@
         </li>
         <li>
           <span class="step-name">Signal</span>
-          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/prompt_curve_signal.py">src/prompt_curve_signal.py</a>
-          <span class="step-text">Compares forecast and market price. Long if the forecast is higher, short if it is lower, hold inside a threshold.</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/main.py">main.py</a>
+          <span class="step-text">Compares the forecast with the market price for the last test hour. Long if the forecast is higher, otherwise short.</span>
         </li>
         <li>
           <span class="step-name">Explain</span>
           <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/llm_explanation.py">src/llm_explanation.py</a>
-          <span class="step-text">Asks a language model for a short reading of the signal and the feature ranking, and logs every prompt and answer.</span>
+          <span class="step-text">Asks a language model for a short reading of the signal and the feature importance, and logs every prompt and answer.</span>
         </li>
       </ol>
     </div>
@@ -245,11 +249,12 @@
       <h2 id="data-title">Two years of hourly market data</h2>
       <div class="cols">
         <div>
-          <p>The data comes from <a href="https://data.open-power-system-data.org/time_series/">Open Power System Data</a>, a public collection of European electricity time series. I use four hourly series from 1 October 2018, the first day of the DE-LU bidding zone, to 30 September 2020.</p>
+          <p>The data comes from <a href="https://data.open-power-system-data.org/time_series/">Open Power System Data</a>, a public collection of European electricity time series. I use four hourly series from 1 October 2018, the first day of the <span class="nowrap">DE-LU</span> bidding zone, to 30 September 2020.</p>
           <p>Net load is the part of demand that wind and solar do not cover and that other plants have to supply. It reflects the balance between demand and renewable supply.</p>
           <p class="formula"><code>net_load = load − (wind + solar)</code></p>
         </div>
         <div>
+          <div class="table-scroll" data-scroller="Series used">
           <table class="plain fields">
             <caption>Series used</caption>
             <thead><tr><th scope="col">Field</th><th scope="col">Column in the OPSD file</th><th scope="col">Unit</th></tr></thead>
@@ -260,6 +265,7 @@
               <tr><th scope="row">solar</th><td><code>DE_solar_<wbr>generation_actual</code></td><td>MW</td></tr>
             </tbody>
           </table>
+          </div>
         </div>
       </div>
 
@@ -273,25 +279,25 @@
         </div>
         <div class="chart" id="chart-history" role="img" aria-label="Daily mean day-ahead price from October 2018 to September 2020 with the daily range. The last fifth of the period, from 9 May 2020, is the test set. The lowest hour was minus 90.01 euros per megawatt hour on 8 June 2019, the highest 200.04 on 21 September 2020."></div>
         <div class="tip" id="tip-history" hidden></div>
-        <figcaption>The model is trained on the first 80 % of hours and tested on the shaded 20 %.</figcaption>
+        <figcaption>The model is trained on the first 80% of hours and tested on the shaded 20%.</figcaption>
       </figure>
 
       <h3 class="h-sub">Quality checks</h3>
-      <p class="measure">Before training, the pipeline drops incomplete hours, counts duplicate timestamps and missing values, and writes summary statistics to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/data_quality_report.txt"><code>qa_output/data_quality_report.txt</code></a>. The report of the run behind this page lists 17,540 rows with no missing values.</p>
-      <div class="table-scroll flush">
+      <p class="measure">Before training, the pipeline drops incomplete hours, counts duplicate timestamps and missing values, and writes summary statistics to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/data_quality_report.txt"><code>qa_output/<wbr>data_quality_report.txt</code></a>. The report of the run behind this page lists <span data-bind="n-rows">17,540</span> rows with no missing values.</p>
+      <div class="table-scroll flush" data-scroller="Summary statistics from the QA report">
         <table class="plain stats" id="qa-table">
           <caption>Summary statistics from the QA report</caption>
           <thead>
             <tr><th scope="col"><span class="vh">Statistic</span></th><th scope="col">Price <small>€/MWh</small></th><th scope="col">Load <small>MW</small></th><th scope="col">Wind <small>MW</small></th><th scope="col">Solar <small>MW</small></th></tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Mean</th><td>35.81</td><td>54,500</td><td>14,372</td><td>5,007</td></tr>
-            <tr><th scope="row">Std. deviation</th><td>18.14</td><td>9,417</td><td>10,315</td><td>7,654</td></tr>
-            <tr><th scope="row">Minimum</th><td>−90.01</td><td>32,425</td><td>136</td><td>0</td></tr>
-            <tr><th scope="row">25 %</th><td>26.72</td><td>46,842</td><td>6,174</td><td>0</td></tr>
-            <tr><th scope="row">Median</th><td>36.15</td><td>54,380</td><td>11,728</td><td>156</td></tr>
-            <tr><th scope="row">75 %</th><td>46.03</td><td>62,215</td><td>20,340</td><td>8,003</td></tr>
-            <tr><th scope="row">Maximum</th><td>200.04</td><td>73,744</td><td>46,064</td><td>32,947</td></tr>
+            <tr data-stat="mean"><th scope="row">Mean</th><td>35.81</td><td>54,500</td><td>14,372</td><td>5,007</td></tr>
+            <tr data-stat="std"><th scope="row">Std. deviation</th><td>18.14</td><td>9,417</td><td>10,315</td><td>7,654</td></tr>
+            <tr data-stat="min"><th scope="row">Minimum</th><td>−90.01</td><td>32,425</td><td>136</td><td>0</td></tr>
+            <tr data-stat="25%"><th scope="row">25%</th><td>26.72</td><td>46,842</td><td>6,174</td><td>0</td></tr>
+            <tr data-stat="50%"><th scope="row">Median</th><td>36.15</td><td>54,380</td><td>11,728</td><td>156</td></tr>
+            <tr data-stat="75%"><th scope="row">75%</th><td>46.03</td><td>62,215</td><td>20,340</td><td>8,003</td></tr>
+            <tr data-stat="max"><th scope="row">Maximum</th><td>200.04</td><td>73,744</td><td>46,064</td><td>32,947</td></tr>
           </tbody>
         </table>
       </div>
@@ -308,7 +314,7 @@
       <div class="cols">
         <div>
           <p>The target is the hourly day-ahead price. As a benchmark I use persistence, which assumes the price equals the price of the hour before. The model is an XGBoost regression with 100 trees, a depth of 5 and a learning rate of 0.1.</p>
-          <p>The split follows time. The first 80 % of hours train the model. The last 20 %, <span data-bind="n-test">3,475</span> hours from 9 May to 30 September 2020, are held out for testing.</p>
+          <p>The model is trained on the first 80% of hours and evaluated on the last 20%, <span data-bind="n-test">3,475</span> hours from 9 May to 30 September 2020, as an out-of-sample test set.</p>
           <p>I chose XGBoost because it works well with structured tabular data and handles nonlinear relationships between features.</p>
         </div>
         <div>
@@ -326,19 +332,19 @@
                 <span class="bar-value" data-bind="mae-model">2.27</span>
               </div>
             </div>
-            <figcaption>The model's error is <span data-bind="mae-gain">37</span> % below the baseline.</figcaption>
+            <figcaption>The model's error is <span data-bind="mae-gain">37</span>% below the baseline.</figcaption>
           </figure>
         </div>
       </div>
 
       <h3 class="h-sub">Features</h3>
       <table class="plain feats" role="table">
-        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Group</th><th scope="col" role="columnheader">Features</th><th scope="col" role="columnheader">What they carry</th></tr></thead>
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Group</th><th scope="col" role="columnheader">Features</th><th scope="col" role="columnheader">Description</th></tr></thead>
         <tbody role="rowgroup">
           <tr role="row">
             <th scope="row" role="rowheader">Price memory</th>
             <td role="cell"><code>price_lag_1</code> <code>price_lag_24</code> <code>rolling_mean_24</code></td>
-            <td role="cell">The price one hour and one day earlier, and the average of the last 24 hours</td>
+            <td role="cell">The price one hour and one day earlier, and a 24-hour rolling average of the price</td>
           </tr>
           <tr role="row">
             <th scope="row" role="rowheader">Fundamentals</th>
@@ -365,29 +371,31 @@
       <div class="cols">
         <div>
           <p>I treat the forecast as an estimate of fair value for the hour and compare it with the market price. A forecast above the market points to an undervalued hour and a long signal. A forecast below the market points to a short signal.</p>
+          <p><code>main.py</code> applies this rule to the last hour of the test set, the example in the case study report.<span class="js-only"> The panel below applies the same rule to every test hour.</span></p>
         </div>
         <div>
           <dl class="rules">
             <div><dt>forecast &gt; market</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri long"><use href="#i-up"/></svg>Long power</dd></div>
             <div><dt>forecast &lt; market</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri short"><use href="#i-down"/></svg>Short power</dd></div>
-            <div><dt>|difference| ≤ threshold</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri hold"><use href="#i-flat"/></svg>Hold</dd></div>
+            <div><dt>within threshold</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri hold"><use href="#i-flat"/></svg>Hold</dd></div>
           </dl>
-          <p class="fine">The first two lines are the rule in <code>main.py</code>. The threshold comes from <code>src/prompt_curve_signal.py</code>, where it defaults to 1.0 €/MWh.</p>
+          <p class="fine">The first two lines are the rule in <code>main.py</code>. The hold band comes from <code>src/prompt_curve_signal.py</code>, a variant with a threshold (default 1.0&nbsp;€/MWh) that <code>main.py</code> does not call.</p>
         </div>
       </div>
 
       <div class="desk" id="desk">
         <div class="desk-ticket">
-          <p class="desk-when"><span class="tag">Pinned hour</span> <span id="desk-when">30 Sep 2020, 22:00 UTC</span></p>
+          <p class="desk-when"><span class="tag" id="desk-tag">Last hour</span> <span id="desk-when">30 Sep 2020, 22:00 UTC</span></p>
           <dl>
-            <div><dt>Market price</dt><dd id="desk-market">34.40</dd></div>
-            <div><dt>Fair value (model)</dt><dd id="desk-model">33.97</dd></div>
-            <div><dt>Difference</dt><dd id="desk-diff">−0.43</dd></div>
+            <div><dt>Market price</dt><dd id="desk-market">34.40 €/MWh</dd></div>
+            <div><dt>Fair value <span class="roomy">(model)</span></dt><dd id="desk-model">33.97 €/MWh</dd></div>
+            <div><dt>Difference</dt><dd id="desk-diff">−0.43 €/MWh</dd></div>
           </dl>
-          <p class="desk-verdict" id="desk-verdict" data-signal="short" aria-live="polite">
+          <p class="desk-verdict" id="desk-verdict" data-signal="short">
             <svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>
             <strong>Short power</strong>
           </p>
+          <p class="vh" id="desk-live" aria-live="polite" aria-atomic="true"></p>
           <div class="desk-nav" role="group" aria-label="Move the pinned hour">
             <button type="button" data-pin="-1" aria-label="Previous hour"><svg width="12" height="12" aria-hidden="true"><use href="#i-prev"/></svg> Hour</button>
             <button type="button" data-pin="1" aria-label="Next hour">Hour <svg width="12" height="12" aria-hidden="true"><use href="#i-next"/></svg></button>
@@ -406,22 +414,21 @@
           </div>
           <div class="chart" id="chart-day" role="img" aria-label="Bar chart of the difference between model forecast and market price for each hour of the pinned day."></div>
           <div class="tip" id="tip-day" hidden></div>
+          <div class="threshold">
+            <label for="thr">Threshold</label>
+            <input type="range" id="thr" min="0" max="5" step="0.5" value="0" autocomplete="off" list="thr-marks" aria-valuetext="0.0 €/MWh, the rule in main.py, no hold band">
+            <datalist id="thr-marks"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></datalist>
+            <output id="thr-out" for="thr" aria-live="off">0.0 €/MWh · the rule in main.py, no hold band</output>
+          </div>
           <p class="day-summary" id="desk-summary" aria-live="polite"></p>
         </div>
-      </div>
-
-      <div class="threshold">
-        <label for="thr">Threshold</label>
-        <input type="range" id="thr" min="0" max="5" step="0.5" value="0" list="thr-marks" aria-describedby="thr-out">
-        <datalist id="thr-marks"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></datalist>
-        <output id="thr-out" for="thr">0.0 €/MWh · the rule in main.py, no hold band</output>
       </div>
 
       <div class="cols fails">
         <div>
           <h3 class="h-sub">When the signal may fail</h3>
           <ul class="dash">
-            <li>Sudden weather changes, when wind or solar output departs from what was expected</li>
+            <li>Sudden weather changes (wind or solar forecast errors)</li>
             <li>Unexpected outages or supply shocks</li>
             <li>Periods of high volatility</li>
           </ul>
@@ -429,7 +436,7 @@
         </div>
         <div>
           <h3 class="h-sub">Largest miss in the test set</h3>
-          <p id="miss-text">On 21 Sep 2020 at 17:00 UTC the market cleared at 200.04 €/MWh and the model said 92.11. Wind output was 1.2 GW.</p>
+          <p id="miss-text">On 21 Sep 2020 at 17:00 UTC the market price was 200.04&nbsp;€/MWh and the forecast 92.11.</p>
           <p><button type="button" class="linkish" id="miss-pin">Pin this hour</button></p>
         </div>
       </div>
@@ -445,8 +452,8 @@
       <h2 id="model-title">What the model relies on</h2>
       <div class="cols">
         <div>
-          <p>Feature importance from the trained model. The price of the previous hour carries 88 % of it. Net load, the hour of the day and the price 24 hours earlier follow at a distance.</p>
-          <p>This fits how the market behaves. Hourly prices are strongly autocorrelated, net load reflects the balance between demand and renewable supply, and the hour captures the daily demand pattern.</p>
+          <p>Feature importance analysis shows that the price of the previous hour is the most influential feature, with <span data-bind="imp-top">0.878</span> of the total. Net load, the hour of the day and the price 24 hours earlier follow.</p>
+          <p>This is consistent with how electricity markets behave: prices show strong short-term autocorrelation, net load reflects the balance between demand and renewable supply, and the hour captures intraday demand patterns.</p>
         </div>
         <div>
           <figure class="fig" id="fig-importance">
@@ -478,13 +485,13 @@
       <h2 id="commentary-title">AI commentary</h2>
       <div class="cols">
         <div>
-          <p>A language model drafts the written commentary. It explains the feature ranking, reads the signal and writes a short market summary.</p>
-          <p>The module calls <code>gpt-4o-mini</code>. If the call fails or no API key is set, it falls back to a fixed sentence, which is what the logged run shows for the signal, the summary and the feature ranking.</p>
-          <p>Every prompt and answer is appended to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/llm_log.txt"><code>qa_output/llm_log.txt</code></a>. The entries here are copied from that file.</p>
+          <p>A language model explains the feature importance, interprets the trading signal and writes a short market summary.</p>
+          <p>The module calls <code>gpt-4o-mini</code> and falls back to a fixed sentence if the call fails or no API key is set, which is what the logged run shows for the signal, the summary and the feature importance.</p>
+          <p>Every prompt and answer is appended to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/llm_log.txt"><code>qa_output/<wbr>llm_log.txt</code></a>. The entries here are copied from that file.<span class="js-only"> The two Drivers entries are older, and their prompts are not in the current module.</span></p>
         </div>
         <div class="log" id="log">
           <div class="log-tabs" role="tablist" aria-label="Logged prompts"></div>
-          <div class="log-panel" role="tabpanel" tabindex="0">
+          <div class="log-panel" id="log-panel" role="tabpanel" tabindex="0">
             <p class="log-label">Prompt</p>
             <pre class="log-prompt">Forecast price: 33.97 €/MWh
 Market price: 34.40 €/MWh
@@ -511,8 +518,8 @@ in the day-ahead electricity market.</pre>
         <div>
           <h3 class="h-sub">Limitations</h3>
           <ul class="dash">
-            <li>The model leans on lagged prices. That reflects real autocorrelation, but it limits what the model understands about the structure of the market.</li>
-            <li>It uses actual wind and solar generation. Before the auction a trader only has forecasts.</li>
+            <li>The model relies heavily on lagged prices, which indicates strong autocorrelation but limits deeper structural understanding.</li>
+            <li>It uses actual wind and solar generation instead of forecasts.</li>
           </ul>
         </div>
         <div>
@@ -537,7 +544,7 @@ in the day-ahead electricity market.</pre>
       <h2 id="run-title">Setup and outputs</h2>
       <div class="cols">
         <div>
-          <pre class="code"><code>pip install -r requirements.txt
+          <pre class="code" data-scroller="Setup commands"><code>pip install -r requirements.txt
 
 # optional, enables the AI commentary
 export OPENAI_API_KEY="your_api_key_here"
@@ -546,6 +553,7 @@ python main.py</code></pre>
           <p class="fine">The raw dataset is not in the repository because of its size. Download <code>time_series_60min_singleindex.csv</code> from Open Power System Data and place it in <code>data/raw/</code>.</p>
         </div>
         <div>
+          <div class="table-scroll" data-scroller="What a run writes">
           <table class="plain outputs">
             <caption>What a run writes</caption>
             <tbody>
@@ -555,6 +563,7 @@ python main.py</code></pre>
               <tr><th scope="row"><code>qa_output/<wbr>llm_log.txt</code></th><td>Every prompt and answer of the commentary step</td></tr>
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </div>
@@ -571,6 +580,7 @@ python main.py</code></pre>
   </div>
 </footer>
 
-<script type="module" src="assets/app.js"></script>
+<script type="module" src="assets/app.js" onerror="document.documentElement.classList.add('static')"></script>
+<script nomodule>document.documentElement.classList.add('static');</script>
 </body>
 </html>

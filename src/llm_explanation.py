@@ -108,7 +108,7 @@ Trading signal: {signal}
 
 def log_llm(prompt, output):
 
-    with open("qa_output/llm_log.txt", "a") as f:
+    with open("qa_output/llm_log.txt", "a", encoding="utf-8") as f:
 
         f.write("PROMPT:\n")
         f.write(prompt)
