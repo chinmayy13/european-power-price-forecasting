@@ -30,6 +30,9 @@ function H(tag, className, text) {
 
 const num = (v, d = 2) => (v < 0 ? MINUS : '') + Math.abs(v).toFixed(d);
 const signed = (v, d = 2) => (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v).toFixed(d);
+// Decimals for a forecast and its gap to the market: two, or as many as it takes for a
+// gap that is not zero to stop reading as 0.00 (the data file carries four).
+const gapDecimals = (v) => [2, 3, 4].find((d) => Number(Math.abs(v).toFixed(d)) !== 0) ?? 2;
 const int = new Intl.NumberFormat('en-US');
 const gw = (mw) => (mw / 1000).toFixed(1);
 const hh = (d) => String(d.getUTCHours()).padStart(2, '0') + ':00';
@@ -137,6 +140,11 @@ function start(data) {
   const net = load.map((v, i) => v - wind[i] - solar[i]);
   const diff = model.map((v, i) => v - market[i]);
   const last = N - 1;
+  // One hour's forecast and its gap to the market, written with the same number of decimals.
+  const gapText = (i) => {
+    const d = gapDecimals(diff[i]);
+    return { model: num(model[i], d), diff: signed(diff[i], d) };
+  };
 
   let worst = 0;
   for (let i = 1; i < N; i++) if (Math.abs(diff[i]) > Math.abs(diff[worst])) worst = i;
@@ -154,8 +162,8 @@ function start(data) {
   bind('n-rows', int.format(data.meta.rows_after_cleaning));
   bind('last-when', stamp(time(last)));
   bind('last-market', num(market[last]));
-  bind('last-model', num(model[last]));
-  bind('last-diff', signed(diff[last]));
+  bind('last-model', gapText(last).model);
+  bind('last-diff', gapText(last).diff);
   $$('[data-bar="mae-model"]').forEach((n) => n.style.setProperty('--w', `${((maeModel / maeBase) * 100).toFixed(1)}%`));
   {
     const sig = signalOf(diff[last], 0);
@@ -372,8 +380,8 @@ function start(data) {
 
     fillTip(tip, stamp(time(i)), [
       { key: 'market', label: 'Market', value: `${num(market[i])} €/MWh` },
-      { key: 'model', label: 'Model', value: `${num(model[i])} €/MWh` },
-      { label: 'Model \u2212 market', value: signed(diff[i]) },
+      { key: 'model', label: 'Model', value: `${gapText(i).model} €/MWh` },
+      { label: 'Model \u2212 market', value: gapText(i).diff },
       'sep',
       { label: 'Load', value: `${gw(load[i])} GW` },
       { key: 'solar', label: 'Solar', value: `${gw(solar[i])} GW` },
@@ -516,7 +524,7 @@ function start(data) {
       const row = body.insertRow();
       if (i === state.pin) row.className = 'is-pinned';
       const d = time(i);
-      const cells = [`${dayLong(d)} ${hh(d)}`, num(market[i]), num(model[i]), signed(diff[i]), int.format(load[i]), int.format(wind[i]), int.format(solar[i]), int.format(net[i])];
+      const cells = [`${dayLong(d)} ${hh(d)}`, num(market[i]), gapText(i).model, gapText(i).diff, int.format(load[i]), int.format(wind[i]), int.format(solar[i]), int.format(net[i])];
       for (const c of cells) row.insertCell().textContent = c;
     }
     host.replaceChildren(table);
@@ -542,8 +550,8 @@ function start(data) {
     const sig = signalOf(diff[i], state.thr);
     $('#desk-when').textContent = stamp(time(i));
     $('#desk-market').textContent = `${num(market[i])} €/MWh`;
-    $('#desk-model').textContent = `${num(model[i])} €/MWh`;
-    $('#desk-diff').textContent = `${signed(diff[i])} €/MWh`;
+    $('#desk-model').textContent = `${gapText(i).model} €/MWh`;
+    $('#desk-diff').textContent = `${gapText(i).diff} €/MWh`;
     const verdict = $('#desk-verdict');
     verdict.dataset.signal = sig;
     $('use', verdict).setAttribute('href', SIGNAL_ICON[sig]);
@@ -666,8 +674,8 @@ function start(data) {
     const sig = signalOf(diff[i], state.thr);
     fillTip(tipDay, stamp(time(i)), [
       { key: 'market', label: 'Market', value: `${num(market[i])} €/MWh` },
-      { key: 'model', label: 'Model', value: `${num(model[i])} €/MWh` },
-      { label: 'Model \u2212 market', value: signed(diff[i]) },
+      { key: 'model', label: 'Model', value: `${gapText(i).model} €/MWh` },
+      { label: 'Model \u2212 market', value: gapText(i).diff },
     ], SIGNAL_TEXT[sig]);
     const host = dayHost.getBoundingClientRect();
     const box = dayBox.getBoundingClientRect();
