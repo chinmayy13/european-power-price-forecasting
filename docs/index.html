@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fair value for German day-ahead power · DE-LU price forecast</title>
+<meta name="description" content="An hourly day-ahead price forecast for the Germany-Luxembourg power market, read as fair value and compared with the market price to give a long or short signal. XGBoost, 2.27 €/MWh mean absolute error on 3,475 unseen hours.">
+<meta name="color-scheme" content="light dark">
+<link rel="canonical" href="https://chinmayy13.github.io/european-power-price-forecasting/">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Fair value for German day-ahead power">
+<meta property="og:description" content="An hourly price forecast for the DE-LU bidding zone, read as fair value and compared with the market price. 2.27 €/MWh error on 3,475 unseen hours, against 3.60 for persistence.">
+<meta property="og:url" content="https://chinmayy13.github.io/european-power-price-forecasting/">
+<meta property="og:image" content="https://chinmayy13.github.io/european-power-price-forecasting/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script>
+  // Apply the stored theme before first paint.
+  (function () {
+    try {
+      var t = localStorage.getItem('theme');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-ext" viewBox="0 0 12 12"><path d="M3.5 2.5h6v6M9.5 2.5l-7 7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="square"/></symbol>
+  <symbol id="i-up" viewBox="0 0 12 12"><path d="M6 1.5 11 10H1z" fill="currentColor"/></symbol>
+  <symbol id="i-down" viewBox="0 0 12 12"><path d="M6 10.5 1 2h10z" fill="currentColor"/></symbol>
+  <symbol id="i-flat" viewBox="0 0 12 12"><path d="M1.5 4.5h9v3h-9z" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 12 12"><path d="M7.5 2 3.5 6l4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 12 12"><path d="M4.5 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-theme" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.8a6.2 6.2 0 0 1 0 12.4z" fill="currentColor"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap head-row">
+    <a class="brand" href="#top" aria-label="DE-LU fair value, back to top">
+      <svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true"><path d="M1 12h5V7h5v4h5V3h5v6h6" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>DE-LU fair value</span>
+    </a>
+    <nav class="head-nav" aria-label="Sections">
+      <a href="#explorer">Explorer</a>
+      <a href="#data">Data</a>
+      <a href="#forecast">Forecast</a>
+      <a href="#signal">Signal</a>
+      <a href="#model">Model</a>
+      <a href="#commentary">Commentary</a>
+      <a href="#limits">Limits</a>
+    </nav>
+    <div class="head-tools">
+      <a class="code-link" href="https://github.com/chinmayy13/european-power-price-forecasting">Code <svg width="10" height="10" aria-hidden="true"><use href="#i-ext"/></svg></a>
+      <button class="theme-btn" type="button" id="theme-toggle" aria-label="Switch between light and dark theme">
+        <svg width="16" height="16" aria-hidden="true"><use href="#i-theme"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ───────────── Hero ───────────── -->
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="kicker">Case study · German power market</p>
+      <h1><span>Fair value for German</span> <span>day-ahead power</span></h1>
+      <p class="lede">An hourly price forecast for the Germany-Luxembourg bidding zone. The forecast is <mark>read as fair value and compared with the market price</mark>, which gives a long or short view for every hour. I built it to connect a forecasting model with the way it would be used in an energy trading or analytics workflow.</p>
+      <p class="hero-links">
+        <a href="https://github.com/chinmayy13/european-power-price-forecasting">Code on GitHub <svg width="10" height="10" aria-hidden="true"><use href="#i-ext"/></svg></a>
+        <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/case_study_report.pdf">Case study report, PDF <svg width="10" height="10" aria-hidden="true"><use href="#i-ext"/></svg></a>
+      </p>
+    </div>
+
+    <aside class="ticket" aria-labelledby="ticket-title">
+      <header>
+        <h2 id="ticket-title">Last hour of the test set</h2>
+        <p class="when" data-bind="last-when">30 Sep 2020, 22:00 UTC</p>
+      </header>
+      <div class="ticket-spark" id="hero-spark" role="img" aria-label="Market price and model forecast over the last three days of the test set"></div>
+      <dl>
+        <div><dt><span class="key key-market"></span>Market price</dt><dd><span data-bind="last-market">34.40</span> <small>€/MWh</small></dd></div>
+        <div><dt><span class="key key-model"></span>Model forecast</dt><dd><span data-bind="last-model">33.97</span> <small>€/MWh</small></dd></div>
+        <div><dt>Difference</dt><dd><span data-bind="last-diff">−0.43</span> <small>€/MWh</small></dd></div>
+      </dl>
+      <p class="verdict" data-bind="last-verdict" data-signal="short">
+        <svg width="14" height="14" aria-hidden="true"><use href="#i-down"/></svg>
+        <strong>Short power</strong>
+        <span>forecast below market</span>
+      </p>
+      <p class="ticket-note">The example from the case study report.</p>
+    </aside>
+  </div>
+
+  <div class="wrap">
+    <dl class="figures">
+      <div>
+        <dd><span data-bind="mae-model">2.27</span> <small>€/MWh</small></dd>
+        <dt>Mean absolute error of the model on the test set</dt>
+      </div>
+      <div>
+        <dd><span data-bind="mae-base">3.60</span> <small>€/MWh</small></dd>
+        <dt>Persistence baseline on the same hours</dt>
+      </div>
+      <div>
+        <dd><span data-bind="n-test">3,475</span></dd>
+        <dt>Test hours, 9 May to 30 Sep 2020, not seen in training</dt>
+      </div>
+      <div>
+        <dd><span data-bind="n-rows">17,540</span></dd>
+        <dt>Hourly rows after cleaning, Oct 2018 to Sep 2020</dt>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<!-- ───────────── Explorer ───────────── -->
+<section class="explorer" id="explorer" aria-labelledby="explorer-title">
+  <div class="wrap">
+    <div class="explorer-head">
+      <div>
+        <h2 id="explorer-title">Market price and model forecast</h2>
+        <p class="sub">Every hour of the test set, in UTC. Hover or tap to read an hour. A click pins it, and the <a href="#signal">signal section</a> follows the pinned hour.</p>
+      </div>
+    </div>
+
+    <div class="range">
+      <div class="seg" role="group" aria-label="Length of the visible window">
+        <button type="button" data-len="48">2 days</button>
+        <button type="button" data-len="168" aria-pressed="true">1 week</button>
+        <button type="button" data-len="720">30 days</button>
+        <button type="button" data-len="all">All<span class="wide-only"> 145 days</span></button>
+      </div>
+      <div class="stepper" role="group" aria-label="Move the visible window">
+        <button type="button" data-step="-1" aria-label="Earlier"><svg width="12" height="12" aria-hidden="true"><use href="#i-prev"/></svg></button>
+        <button type="button" data-step="1" aria-label="Later"><svg width="12" height="12" aria-hidden="true"><use href="#i-next"/></svg></button>
+      </div>
+      <p class="readout" id="range-readout" aria-live="polite"></p>
+    </div>
+
+    <div class="brush" id="brush" role="slider" tabindex="0" aria-label="Position of the visible window within the test set" aria-valuemin="0"></div>
+
+    <figure class="fig" id="fig-explorer">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Day-ahead price <span class="unit">€/MWh</span></h3>
+          <ul class="legend" aria-label="Series">
+            <li><span class="key key-market"></span>Market</li>
+            <li><span class="key key-model"></span>Model</li>
+          </ul>
+        </div>
+        <div class="chart" id="chart-price" role="img" aria-label="Line chart of the hourly day-ahead market price and the model forecast for the selected window. The same values are in the table below the chart."></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Load and what covers it <span class="unit">GW</span></h3>
+          <ul class="legend" aria-label="Series">
+            <li><span class="key key-load"></span>Load</li>
+            <li><span class="swatch sw-solar"></span>Solar</li>
+            <li><span class="swatch sw-wind"></span>Wind</li>
+            <li><span class="swatch sw-net"></span>Net load</li>
+          </ul>
+        </div>
+        <div class="chart" id="chart-fund" role="img" aria-label="Stacked area chart of load split into solar, wind and net load for the selected window. The same values are in the table below the chart."></div>
+      </div>
+      <div class="tip" id="tip" hidden></div>
+      <figcaption>Load is the ENTSO-E day-ahead forecast; wind and solar are actual generation. Net load is what remains after subtracting wind and solar from load.</figcaption>
+      <details class="table-view" id="explorer-table">
+        <summary>Show the visible hours as a table</summary>
+        <div class="table-scroll" tabindex="0"></div>
+      </details>
+    </figure>
+    <noscript>
+      <p class="noscript">The interactive charts need JavaScript. The figures from the original run are in the repository:
+        <a href="https://github.com/chinmayy13/european-power-price-forecasting/tree/main/figures">figures/</a>.</p>
+    </noscript>
+  </div>
+</section>
+
+<!-- ───────────── 01 Pipeline ───────────── -->
+<section class="section" id="pipeline" aria-labelledby="pipeline-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">01</span><span class="rail-label">Pipeline</span></div>
+    <div class="body">
+      <h2 id="pipeline-title">From market data to a trading view</h2>
+      <p class="measure">The project is a single pipeline. Market fundamentals feed a price forecast, the forecast is read as fair value, and the gap to the market price becomes a signal with a short written explanation. Each step is a small module in the repository.</p>
+
+      <ol class="steps">
+        <li>
+          <span class="step-name">Ingest</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/data_ingestion.py">src/data_ingestion.py</a>
+          <span class="step-text">Reads the hourly Open Power System Data file and keeps four series: day-ahead price, load, wind and solar.</span>
+        </li>
+        <li>
+          <span class="step-name">Clean</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/data_cleaning.py">src/data_cleaning.py</a>
+          <span class="step-text">Sorts by time, drops incomplete hours and counts duplicate timestamps. 17,540 rows remain.</span>
+        </li>
+        <li>
+          <span class="step-name">Features</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/feature_engineering.py">src/feature_engineering.py</a>
+          <span class="step-text">Adds lagged prices, a 24-hour rolling mean, net load, lagged wind, solar and load, the hour and the weekday.</span>
+        </li>
+        <li>
+          <span class="step-name">Train</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/train_model.py">src/train_model.py</a>
+          <span class="step-text">Fits XGBoost on the first 80 % of hours and scores a persistence baseline on the rest.</span>
+        </li>
+        <li>
+          <span class="step-name">Forecast</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/forecast.py">src/forecast.py</a>
+          <span class="step-text">Predicts every hour of the test set. The predictions are saved as submission.csv.</span>
+        </li>
+        <li>
+          <span class="step-name">Signal</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/prompt_curve_signal.py">src/prompt_curve_signal.py</a>
+          <span class="step-text">Compares forecast and market price. Long if the forecast is higher, short if it is lower, hold inside a threshold.</span>
+        </li>
+        <li>
+          <span class="step-name">Explain</span>
+          <a class="step-file" href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/src/llm_explanation.py">src/llm_explanation.py</a>
+          <span class="step-text">Asks a language model for a short reading of the signal and the feature ranking, and logs every prompt and answer.</span>
+        </li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 02 Data ───────────── -->
+<section class="section" id="data" aria-labelledby="data-title">
+  <div class="wrap sgrid">
+    <div class="rail">
+      <span class="num">02</span><span class="rail-label">Data</span>
+      <p class="rail-note">All times on this page are UTC. German local time is one hour ahead in winter and two in summer.</p>
+    </div>
+    <div class="body">
+      <h2 id="data-title">Two years of hourly market data</h2>
+      <div class="cols">
+        <div>
+          <p>The data comes from <a href="https://data.open-power-system-data.org/time_series/">Open Power System Data</a>, a public collection of European electricity time series. I use four hourly series from 1 October 2018, the first day of the DE-LU bidding zone, to 30 September 2020.</p>
+          <p>Net load is the part of demand that wind and solar do not cover and that other plants have to supply. It reflects the balance between demand and renewable supply.</p>
+          <p class="formula"><code>net_load = load − (wind + solar)</code></p>
+        </div>
+        <div>
+          <table class="plain fields">
+            <caption>Series used</caption>
+            <thead><tr><th scope="col">Field</th><th scope="col">Column in the OPSD file</th><th scope="col">Unit</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">price</th><td><code>DE_LU_price_<wbr>day_ahead</code></td><td>€/MWh</td></tr>
+              <tr><th scope="row">load</th><td><code>DE_load_forecast_<wbr>entsoe_transparency</code></td><td>MW</td></tr>
+              <tr><th scope="row">wind</th><td><code>DE_wind_<wbr>generation_actual</code></td><td>MW</td></tr>
+              <tr><th scope="row">solar</th><td><code>DE_solar_<wbr>generation_actual</code></td><td>MW</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <figure class="fig" id="fig-history">
+        <div class="panel-head">
+          <h3>Day-ahead price, October 2018 to September 2020 <span class="unit">€/MWh</span></h3>
+          <ul class="legend" aria-label="Series">
+            <li><span class="key key-market"></span>Daily mean</li>
+            <li><span class="swatch sw-range"></span>Lowest to highest hour of the day</li>
+          </ul>
+        </div>
+        <div class="chart" id="chart-history" role="img" aria-label="Daily mean day-ahead price from October 2018 to September 2020 with the daily range. The last fifth of the period, from 9 May 2020, is the test set. The lowest hour was minus 90.01 euros per megawatt hour on 8 June 2019, the highest 200.04 on 21 September 2020."></div>
+        <div class="tip" id="tip-history" hidden></div>
+        <figcaption>The model is trained on the first 80 % of hours and tested on the shaded 20 %.</figcaption>
+      </figure>
+
+      <h3 class="h-sub">Quality checks</h3>
+      <p class="measure">Before training, the pipeline drops incomplete hours, counts duplicate timestamps and missing values, and writes summary statistics to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/data_quality_report.txt"><code>qa_output/data_quality_report.txt</code></a>. The report of the run behind this page lists 17,540 rows with no missing values.</p>
+      <div class="table-scroll flush">
+        <table class="plain stats" id="qa-table">
+          <caption>Summary statistics from the QA report</caption>
+          <thead>
+            <tr><th scope="col"><span class="vh">Statistic</span></th><th scope="col">Price <small>€/MWh</small></th><th scope="col">Load <small>MW</small></th><th scope="col">Wind <small>MW</small></th><th scope="col">Solar <small>MW</small></th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Mean</th><td>35.81</td><td>54,500</td><td>14,372</td><td>5,007</td></tr>
+            <tr><th scope="row">Std. deviation</th><td>18.14</td><td>9,417</td><td>10,315</td><td>7,654</td></tr>
+            <tr><th scope="row">Minimum</th><td>−90.01</td><td>32,425</td><td>136</td><td>0</td></tr>
+            <tr><th scope="row">25 %</th><td>26.72</td><td>46,842</td><td>6,174</td><td>0</td></tr>
+            <tr><th scope="row">Median</th><td>36.15</td><td>54,380</td><td>11,728</td><td>156</td></tr>
+            <tr><th scope="row">75 %</th><td>46.03</td><td>62,215</td><td>20,340</td><td>8,003</td></tr>
+            <tr><th scope="row">Maximum</th><td>200.04</td><td>73,744</td><td>46,064</td><td>32,947</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 03 Forecast ───────────── -->
+<section class="section" id="forecast" aria-labelledby="forecast-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">03</span><span class="rail-label">Forecast</span></div>
+    <div class="body">
+      <h2 id="forecast-title">Model and baseline</h2>
+      <div class="cols">
+        <div>
+          <p>The target is the hourly day-ahead price. As a benchmark I use persistence, which assumes the price equals the price of the hour before. The model is an XGBoost regression with 100 trees, a depth of 5 and a learning rate of 0.1.</p>
+          <p>The split follows time. The first 80 % of hours train the model. The last 20 %, <span data-bind="n-test">3,475</span> hours from 9 May to 30 September 2020, are held out for testing.</p>
+          <p>I chose XGBoost because it works well with structured tabular data and handles nonlinear relationships between features.</p>
+        </div>
+        <div>
+          <figure class="fig mae" id="fig-mae">
+            <div class="panel-head"><h3>Mean absolute error on the test set <span class="unit">€/MWh, lower is better</span></h3></div>
+            <div class="bars" role="list">
+              <div class="bar-row" role="listitem">
+                <span class="bar-label">Persistence baseline</span>
+                <span class="bar-track"><span class="bar bar-muted" data-bar="mae-base" style="--w: 100%"></span></span>
+                <span class="bar-value" data-bind="mae-base">3.60</span>
+              </div>
+              <div class="bar-row" role="listitem">
+                <span class="bar-label">XGBoost model</span>
+                <span class="bar-track"><span class="bar bar-model" data-bar="mae-model" style="--w: 63.1%"></span></span>
+                <span class="bar-value" data-bind="mae-model">2.27</span>
+              </div>
+            </div>
+            <figcaption>The model's error is <span data-bind="mae-gain">37</span> % below the baseline.</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <h3 class="h-sub">Features</h3>
+      <table class="plain feats" role="table">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Group</th><th scope="col" role="columnheader">Features</th><th scope="col" role="columnheader">What they carry</th></tr></thead>
+        <tbody role="rowgroup">
+          <tr role="row">
+            <th scope="row" role="rowheader">Price memory</th>
+            <td role="cell"><code>price_lag_1</code> <code>price_lag_24</code> <code>rolling_mean_24</code></td>
+            <td role="cell">The price one hour and one day earlier, and the average of the last 24 hours</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Fundamentals</th>
+            <td role="cell"><code>net_load</code> <code>net_load_lag_1</code> <code>load_lag_1</code> <code>wind_lag_1</code> <code>solar_lag_1</code></td>
+            <td role="cell">Demand and renewable supply, for the hour itself and the hour before</td>
+          </tr>
+          <tr role="row">
+            <th scope="row" role="rowheader">Calendar</th>
+            <td role="cell"><code>hour</code> <code>day_of_week</code></td>
+            <td role="cell">The daily and weekly demand pattern</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 04 Signal ───────────── -->
+<section class="section invert" id="signal" aria-labelledby="signal-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">04</span><span class="rail-label">Signal</span></div>
+    <div class="body">
+      <h2 id="signal-title">Fair value and signal</h2>
+      <div class="cols">
+        <div>
+          <p>I treat the forecast as an estimate of fair value for the hour and compare it with the market price. A forecast above the market points to an undervalued hour and a long signal. A forecast below the market points to a short signal.</p>
+        </div>
+        <div>
+          <dl class="rules">
+            <div><dt>forecast &gt; market</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri long"><use href="#i-up"/></svg>Long power</dd></div>
+            <div><dt>forecast &lt; market</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri short"><use href="#i-down"/></svg>Short power</dd></div>
+            <div><dt>|difference| ≤ threshold</dt><dd><svg width="11" height="11" aria-hidden="true" class="tri hold"><use href="#i-flat"/></svg>Hold</dd></div>
+          </dl>
+          <p class="fine">The first two lines are the rule in <code>main.py</code>. The threshold comes from <code>src/prompt_curve_signal.py</code>, where it defaults to 1.0 €/MWh.</p>
+        </div>
+      </div>
+
+      <div class="desk" id="desk">
+        <div class="desk-ticket">
+          <p class="desk-when"><span class="tag">Pinned hour</span> <span id="desk-when">30 Sep 2020, 22:00 UTC</span></p>
+          <dl>
+            <div><dt>Market price</dt><dd id="desk-market">34.40</dd></div>
+            <div><dt>Fair value (model)</dt><dd id="desk-model">33.97</dd></div>
+            <div><dt>Difference</dt><dd id="desk-diff">−0.43</dd></div>
+          </dl>
+          <p class="desk-verdict" id="desk-verdict" data-signal="short" aria-live="polite">
+            <svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>
+            <strong>Short power</strong>
+          </p>
+          <div class="desk-nav" role="group" aria-label="Move the pinned hour">
+            <button type="button" data-pin="-1" aria-label="Previous hour"><svg width="12" height="12" aria-hidden="true"><use href="#i-prev"/></svg> Hour</button>
+            <button type="button" data-pin="1" aria-label="Next hour">Hour <svg width="12" height="12" aria-hidden="true"><use href="#i-next"/></svg></button>
+            <button type="button" data-pin="last">Report example</button>
+          </div>
+        </div>
+
+        <div class="desk-day">
+          <div class="desk-day-head">
+            <h3>Model minus market, hour by hour <span class="unit">€/MWh</span></h3>
+            <div class="stepper" role="group" aria-label="Change day">
+              <button type="button" data-pin="-24" aria-label="Previous day"><svg width="12" height="12" aria-hidden="true"><use href="#i-prev"/></svg></button>
+              <span class="day-label" id="desk-day-label">30 Sep 2020</span>
+              <button type="button" data-pin="24" aria-label="Next day"><svg width="12" height="12" aria-hidden="true"><use href="#i-next"/></svg></button>
+            </div>
+          </div>
+          <div class="chart" id="chart-day" role="img" aria-label="Bar chart of the difference between model forecast and market price for each hour of the pinned day."></div>
+          <div class="tip" id="tip-day" hidden></div>
+          <p class="day-summary" id="desk-summary" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="threshold">
+        <label for="thr">Threshold</label>
+        <input type="range" id="thr" min="0" max="5" step="0.5" value="0" list="thr-marks" aria-describedby="thr-out">
+        <datalist id="thr-marks"><option value="0"></option><option value="1"></option><option value="2"></option><option value="3"></option><option value="4"></option><option value="5"></option></datalist>
+        <output id="thr-out" for="thr">0.0 €/MWh · the rule in main.py, no hold band</output>
+      </div>
+
+      <div class="cols fails">
+        <div>
+          <h3 class="h-sub">When the signal may fail</h3>
+          <ul class="dash">
+            <li>Sudden weather changes, when wind or solar output departs from what was expected</li>
+            <li>Unexpected outages or supply shocks</li>
+            <li>Periods of high volatility</li>
+          </ul>
+          <p>In practice, position size and risk limits would depend on the size of the forecast deviation and on the historical forecast error.</p>
+        </div>
+        <div>
+          <h3 class="h-sub">Largest miss in the test set</h3>
+          <p id="miss-text">On 21 Sep 2020 at 17:00 UTC the market cleared at 200.04 €/MWh and the model said 92.11. Wind output was 1.2 GW.</p>
+          <p><button type="button" class="linkish" id="miss-pin">Pin this hour</button></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 05 Model ───────────── -->
+<section class="section" id="model" aria-labelledby="model-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">05</span><span class="rail-label">Model</span></div>
+    <div class="body">
+      <h2 id="model-title">What the model relies on</h2>
+      <div class="cols">
+        <div>
+          <p>Feature importance from the trained model. The price of the previous hour carries 88 % of it. Net load, the hour of the day and the price 24 hours earlier follow at a distance.</p>
+          <p>This fits how the market behaves. Hourly prices are strongly autocorrelated, net load reflects the balance between demand and renewable supply, and the hour captures the daily demand pattern.</p>
+        </div>
+        <div>
+          <figure class="fig" id="fig-importance">
+            <div class="panel-head"><h3>Feature importance <span class="unit">share of total, XGBoost</span></h3></div>
+            <div class="bars imp" id="importance" role="list">
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>price_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:100%"></span></span><span class="bar-value">0.878</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>net_load</code></span><span class="bar-track"><span class="bar bar-model" style="--w:3.76%"></span></span><span class="bar-value">0.033</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>hour</code></span><span class="bar-track"><span class="bar bar-model" style="--w:2.51%"></span></span><span class="bar-value">0.022</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>price_lag_24</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.82%"></span></span><span class="bar-value">0.016</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>solar_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.37%"></span></span><span class="bar-value">0.012</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>day_of_week</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.03%"></span></span><span class="bar-value">0.009</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>rolling_mean_24</code></span><span class="bar-track"><span class="bar bar-model" style="--w:1.03%"></span></span><span class="bar-value">0.009</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>net_load_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.91%"></span></span><span class="bar-value">0.008</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>wind_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.80%"></span></span><span class="bar-value">0.007</span></div>
+              <div class="bar-row" role="listitem"><span class="bar-label"><code>load_lag_1</code></span><span class="bar-track"><span class="bar bar-model" style="--w:0.68%"></span></span><span class="bar-value">0.006</span></div>
+            </div>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 06 Commentary ───────────── -->
+<section class="section" id="commentary" aria-labelledby="commentary-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">06</span><span class="rail-label">Commentary</span></div>
+    <div class="body">
+      <h2 id="commentary-title">AI commentary</h2>
+      <div class="cols">
+        <div>
+          <p>A language model drafts the written commentary. It explains the feature ranking, reads the signal and writes a short market summary.</p>
+          <p>The module calls <code>gpt-4o-mini</code>. If the call fails or no API key is set, it falls back to a fixed sentence, which is what the logged run shows for the signal, the summary and the feature ranking.</p>
+          <p>Every prompt and answer is appended to <a href="https://github.com/chinmayy13/european-power-price-forecasting/blob/main/qa_output/llm_log.txt"><code>qa_output/llm_log.txt</code></a>. The entries here are copied from that file.</p>
+        </div>
+        <div class="log" id="log">
+          <div class="log-tabs" role="tablist" aria-label="Logged prompts"></div>
+          <div class="log-panel" role="tabpanel" tabindex="0">
+            <p class="log-label">Prompt</p>
+            <pre class="log-prompt">Forecast price: 33.97 €/MWh
+Market price: 34.40 €/MWh
+
+Explain whether this suggests bullish or bearish pressure
+in the day-ahead electricity market.</pre>
+            <p class="log-label">Output</p>
+            <p class="log-output">Forecast below market price suggests bearish pressure.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 07 Limits ───────────── -->
+<section class="section" id="limits" aria-labelledby="limits-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">07</span><span class="rail-label">Limits</span></div>
+    <div class="body">
+      <h2 id="limits-title">Limitations and next steps</h2>
+      <p class="measure">This is a prototype, not a production trading system.</p>
+      <div class="cols">
+        <div>
+          <h3 class="h-sub">Limitations</h3>
+          <ul class="dash">
+            <li>The model leans on lagged prices. That reflects real autocorrelation, but it limits what the model understands about the structure of the market.</li>
+            <li>It uses actual wind and solar generation. Before the auction a trader only has forecasts.</li>
+          </ul>
+        </div>
+        <div>
+          <h3 class="h-sub">Next steps</h3>
+          <ul class="dash">
+            <li>Weather forecast data in place of actual generation</li>
+            <li>Other models for comparison, for example LightGBM and ARIMA</li>
+            <li>Volatility and uncertainty estimates around the forecast</li>
+            <li>Performance across different market regimes</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── 08 Run ───────────── -->
+<section class="section" id="run" aria-labelledby="run-title">
+  <div class="wrap sgrid">
+    <div class="rail"><span class="num">08</span><span class="rail-label">Run it</span></div>
+    <div class="body">
+      <h2 id="run-title">Setup and outputs</h2>
+      <div class="cols">
+        <div>
+          <pre class="code"><code>pip install -r requirements.txt
+
+# optional, enables the AI commentary
+export OPENAI_API_KEY="your_api_key_here"
+
+python main.py</code></pre>
+          <p class="fine">The raw dataset is not in the repository because of its size. Download <code>time_series_60min_singleindex.csv</code> from Open Power System Data and place it in <code>data/raw/</code>.</p>
+        </div>
+        <div>
+          <table class="plain outputs">
+            <caption>What a run writes</caption>
+            <tbody>
+              <tr><th scope="row"><code>submission.csv</code></th><td>Forecast for every test hour</td></tr>
+              <tr><th scope="row"><code>figures/</code></th><td>Forecast against actual, net load, feature importance</td></tr>
+              <tr><th scope="row"><code>qa_output/<wbr>data_quality_report.txt</code></th><td>Row counts, missing values, summary statistics</td></tr>
+              <tr><th scope="row"><code>qa_output/<wbr>llm_log.txt</code></th><td>Every prompt and answer of the commentary step</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot">
+  <div class="wrap foot-row">
+    <p>Data: Open Power System Data, time series package, version 2020-10-06. Primary source: ENTSO-E Transparency Platform.</p>
+    <p>A prototype. Nothing on this page is trading advice.</p>
+    <p><a href="https://github.com/chinmayy13/european-power-price-forecasting">github.com/chinmayy13/european-power-price-forecasting</a></p>
+  </div>
+</footer>
+
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>

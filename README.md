@@ -23,6 +23,16 @@ MAE: ~2.27 €/MWh
 
 The model improves over a simple persistence baseline and captures short-term price behavior reasonably well.
 
+## Website
+
+A one-page site in `docs/` presents the project: the forecast against the market price for every test hour, the signal for any hour, the data, and the logged AI output.
+
+https://chinmayy13.github.io/european-power-price-forecasting/
+
+The page reads `docs/assets/data.json`. To rebuild that file after a new run:
+
+`python scripts/build_site_data.py`
+
 ## Setup & Run
 
 Install dependencies:
