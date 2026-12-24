@@ -29,9 +29,17 @@ A one-page site in `docs/` presents the project: the forecast against the market
 
 https://chinmayy13.github.io/european-power-price-forecasting/
 
+To view it locally:
+
+`python -m http.server --directory docs`
+
+then open http://localhost:8000/. Opened straight from disk, the page shows a note in place of the charts, because browsers do not load its script or its data file that way.
+
 The page reads `docs/assets/data.json`. To rebuild that file after a new run:
 
 `python scripts/build_site_data.py`
+
+The charts, the key figures, the QA table and the AI log follow that file. A few things in `docs/index.html` are written by hand and need a look if a new run changes the results: the two descriptions in the head, the dates of the data and the test period, the lowest and highest price named in the description of the history chart, the note, the sentence in section 04 and the button that refer to the report's example, the number of days on the "All 145 days" button, the sentences on feature importance and on the AI log, and the preview image `docs/assets/og.png`. The numbers typed into `docs/index.html` (the ticket at the top, the key figures, the QA table, the importance bars, the first log entry, the largest miss) are those of the committed run. The page shows them without JavaScript or when the data file does not load, so they need the same update by hand.
 
 ## Setup & Run
 
