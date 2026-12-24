@@ -1,6 +1,7 @@
 // DE-LU fair value — charts and interaction.
-// Plain ES module, no dependencies. All numbers come from assets/data.json,
-// which scripts/build_site_data.py writes from the pipeline's own outputs.
+// Plain ES module, no dependencies. The numbers come from assets/data.json, which
+// scripts/build_site_data.py writes from the pipeline's own outputs. The page itself
+// applies the signal rule to every test hour and works out the errors shown per window.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HOUR = 3600e3;
@@ -26,15 +27,40 @@ function H(tag, className, text) {
   return node;
 }
 
+// Text is written only when it changes, so a live region does not announce the same words again.
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
+// A control that is switched off stays focusable (aria-disabled instead of disabled): a button
+// that switches itself off, such as "Next hour" at the last hour, then keeps the keyboard focus.
+const setOff = (btn, off) => btn.setAttribute('aria-disabled', String(!!off));
+const isOff = (btn) => btn.getAttribute('aria-disabled') === 'true';
+
+// Width of a chart label in the charts' own type (12px, see .chart text in site.css).
+const labelWidth = (() => {
+  let ctx = null;
+  return (text, weight = 400) => {
+    try {
+      ctx = ctx || document.createElement('canvas').getContext('2d');
+      ctx.font = `${weight} 12px "Plex Sans", system-ui, sans-serif`;
+      return ctx.measureText(text).width;
+    } catch (e) {
+      return text.length * 6.7;
+    }
+  };
+})();
+
 // ── Formatting ──────────────────────────────────────────────
 
-const num = (v, d = 2) => (v < 0 ? MINUS : '') + Math.abs(v).toFixed(d);
-const signed = (v, d = 2) => (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v).toFixed(d);
-// Decimals for a forecast and its gap to the market: two, or as many as it takes for a
-// gap that is not zero to stop reading as 0.00 (the data file carries four).
-const gapDecimals = (v) => [2, 3, 4].find((d) => Number(Math.abs(v).toFixed(d)) !== 0) ?? 2;
+// Numbers are rounded the way it is done by hand: half away from zero on the decimal digits.
+// toFixed alone works on the binary value, which sends 20.6775 down to 20.677 and 90.125 up to 90.13.
+const roundTo = (v, d) => {
+  const r = Number(`${Math.round(Number(`${Math.abs(v)}e${d}`))}e-${d}`);
+  return Number.isFinite(r) ? (v < 0 ? -r : r) : Number(v.toFixed(d));
+};
+const num = (v, d = 2) => { const r = roundTo(v, d); return (r < 0 ? MINUS : '') + Math.abs(r).toFixed(d); };
+const signed = (v, d = 2) => (roundTo(v, d) > 0 ? '+' : '') + num(v, d);
 const int = new Intl.NumberFormat('en-US');
-const gw = (mw) => (mw / 1000).toFixed(1);
+const gw = (mw) => num(mw / 1000, 1);
 const hh = (d) => String(d.getUTCHours()).padStart(2, '0') + ':00';
 const dayShort = (d) => `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
 const dayLong = (d) => `${dayShort(d)} ${d.getUTCFullYear()}`;
@@ -91,30 +117,130 @@ function fillTip(tip, title, rows, foot) {
   if (foot) tip.appendChild(H('div', 'tip-foot', foot));
 }
 
-function placeTip(tip, host, px, py) {
+// span is the vertical range, in the host's coordinates, of the values the tooltip describes.
+function placeTip(tip, host, px, py, span = [py, py]) {
   tip.hidden = false;
   const tw = tip.offsetWidth;
   const th = tip.offsetHeight;
   const hw = host.clientWidth;
+  // What is on screen below the sticky header, in the host's coordinates.
+  const box = host.getBoundingClientRect();
+  const head = $('.site-head');
+  const winTop = Math.max(0, head ? head.getBoundingClientRect().bottom : 0) + 4 - box.top;
+  const winBottom = window.innerHeight - 4 - box.top;
   let left = px + 14;
+  let top;
   if (left + tw > hw) left = px - 14 - tw;
-  left = clamp(left, 0, Math.max(0, hw - tw));
-  const top = clamp(py - th / 2, 0, Math.max(0, host.clientHeight - th));
+  if (left >= 0) {
+    // Beside the pointer, inside the figure. Where less of the figure than the tooltip's height is
+    // on screen, it rises above the figure, as far as the header, to stay in the window.
+    const hi = Math.min(host.clientHeight, winBottom) - th;
+    const lo = Math.max(winTop, Math.min(0, hi));
+    top = clamp(py - th / 2, lo, Math.max(lo, hi));
+  } else {
+    // No room on either side (a phone): above the values, or below them when there is no room
+    // above. Here the tooltip may reach past the figure, but not past the window.
+    left = clamp(px - tw / 2, 0, Math.max(0, hw - tw));
+    const above = Math.min(py, span[0]) - 14 - th;
+    top = above >= winTop ? above : Math.max(py, span[1]) + 14;
+    top = clamp(top, winTop, Math.max(winTop, winBottom - th));
+  }
   tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 
 // ── Boot ────────────────────────────────────────────────────
 
 initTheme();
+initHeader();
+syncScrollers();
+
+// Has the reader moved the page before the data arrived? Then start() leaves it where it is.
+let readerMoved = false;
+for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+  window.addEventListener(type, () => { readerMoved = true; }, { once: true, passive: true, capture: true });
+}
 
 fetch('assets/data.json')
   .then((r) => { if (!r.ok) throw new Error(`data.json: ${r.status}`); return r.json(); })
   .then(start)
   .catch((err) => {
     console.error(err);
-    const box = $('#chart-price');
-    if (box) box.appendChild(H('p', 'noscript', 'The chart data could not be loaded. Reload the page to try again.'));
+    // Back to the static form of the page: the stylesheet takes out what needs the data.
+    document.documentElement.classList.add('static');
+    const why = $('#load-why');
+    if (why && location.protocol !== 'file:') why.textContent = 'The chart data could not be loaded. Reload the page to try again.';
+    const tag = $('#desk-tag');
+    if (tag) tag.textContent = 'Last hour';
   });
+
+// Anchor jumps and the sticky section labels clear the header at its real height,
+// which grows when the browser's text size is raised.
+function initHeader() {
+  const head = $('.site-head');
+  if (!head || !('ResizeObserver' in window)) return;
+  const root = document.documentElement;
+  const fit = () => {
+    const h = Math.round(head.getBoundingClientRect().height);
+    // With large text, or on a phone held sideways, the header would take too much of the
+    // window to stay pinned: there it scrolls away with the page.
+    const free = h > window.innerHeight * 0.22;
+    root.classList.toggle('head-free', free);
+    root.style.setProperty('--head-h', free ? '0px' : `${h}px`);
+  };
+  new ResizeObserver(fit).observe(head);
+  window.addEventListener('resize', fit);
+
+  // On a phone the row of section links scrolls sideways. Its edge fades where more links follow,
+  // and a link that takes the keyboard focus is brought into the row. Only the row is moved:
+  // scrollIntoView would move the page as well.
+  const nav = $('.head-nav');
+  if (nav) {
+    const edges = () => {
+      const max = nav.scrollWidth - nav.clientWidth;
+      nav.classList.toggle('more-start', nav.scrollLeft > 1);
+      nav.classList.toggle('more-end', nav.scrollLeft < max - 1);
+    };
+    nav.addEventListener('scroll', edges, { passive: true });
+    nav.addEventListener('focusin', (e) => {
+      const link = e.target.closest('a');
+      if (!link) return;
+      const pad = parseFloat(getComputedStyle(nav).paddingLeft) || 0;
+      const box = nav.getBoundingClientRect();
+      const r = link.getBoundingClientRect();
+      if (r.left < box.left + pad) nav.scrollLeft -= box.left + pad - r.left;
+      else if (r.right > box.right - pad) nav.scrollLeft += r.right - (box.right - pad);
+    });
+    new ResizeObserver(edges).observe(nav);
+  }
+
+  // A link in the pinned header is in view already. When one takes the focus from the keyboard,
+  // browsers still scroll the page to clear the room kept for the header; the page is put back.
+  let tabFrom = null;
+  document.addEventListener('keydown', (e) => { tabFrom = e.key === 'Tab' ? window.scrollY : null; }, true);
+  document.addEventListener('pointerdown', () => { tabFrom = null; }, true);
+  head.addEventListener('focusin', () => {
+    if (tabFrom === null || root.classList.contains('head-free')) return;
+    const y = tabFrom;
+    const back = () => { if (Math.abs(window.scrollY - y) > 1) window.scrollTo({ top: y, behavior: 'instant' }); };
+    back();
+    requestAnimationFrame(() => { back(); requestAnimationFrame(back); });
+  });
+}
+
+// A box that scrolls sideways can be reached and scrolled with the keyboard; one that fits is left alone.
+function syncScrollers() {
+  $$('[data-scroller]').forEach((box) => {
+    if (box.scrollWidth > box.clientWidth + 1) {
+      box.tabIndex = 0;
+      box.setAttribute('role', 'region');
+      box.setAttribute('aria-label', box.dataset.scroller);
+    } else {
+      box.removeAttribute('tabindex');
+      box.removeAttribute('role');
+      box.removeAttribute('aria-label');
+    }
+  });
+}
 
 function initTheme() {
   const root = document.documentElement;
@@ -128,6 +254,8 @@ function initTheme() {
 }
 
 function start(data) {
+  document.documentElement.classList.remove('static');
+  $('#desk-tag').textContent = 'Pinned hour';
   const T = data.test;
   const N = T.market.length;
   const t0 = Date.parse(T.start);
@@ -138,12 +266,25 @@ function start(data) {
   const wind = T.wind;
   const solar = T.solar;
   const net = load.map((v, i) => v - wind[i] - solar[i]);
-  const diff = model.map((v, i) => v - market[i]);
+  // Forecast minus market, cleared of floating-point noise (both come from decimal text files).
+  const diff = model.map((v, i) => Number((v - market[i]).toFixed(9)));
   const last = N - 1;
-  // One hour's forecast and its gap to the market, written with the same number of decimals.
-  const gapText = (i) => {
-    const d = gapDecimals(diff[i]);
-    return { model: num(model[i], d), diff: signed(diff[i], d) };
+  // One hour's forecast and its gap to the market. The gap is taken from the forecast as printed,
+  // so market, forecast and gap add up. Two decimals, or as many as it takes for the printed gap
+  // to keep the sign of the real one and to fall on the same side of the threshold: a forecast
+  // 0.002 above the market does not read as 0.00, and a gap of 1.004 does not read as 1.00
+  // beside a threshold of 1.0.
+  const gapText = (i, thr = 0) => {
+    const side = (v, t) => (v > t ? 1 : v < -t ? -1 : 0);
+    let out;
+    for (const n of [2, 3, 4, 5, 6, 7, 8]) {
+      const shown = roundTo(model[i], n);
+      const gap = roundTo(shown - market[i], n);
+      const text = { model: num(shown, n), diff: signed(gap, n) };
+      if (side(gap, 0) === side(diff[i], 0) && side(gap, thr) === side(diff[i], thr)) return text;
+      out = out || text;
+    }
+    return out;
   };
 
   let worst = 0;
@@ -155,11 +296,13 @@ function start(data) {
   const bind = (key, text) => $$(`[data-bind="${key}"]`).forEach((n) => { n.textContent = text; });
   const maeModel = data.meta.mae_model;
   const maeBase = data.meta.mae_baseline;
-  bind('mae-model', maeModel.toFixed(2));
-  bind('mae-base', maeBase.toFixed(2));
+  bind('mae-model', num(maeModel));
+  bind('mae-base', num(maeBase));
   bind('mae-gain', String(Math.round((1 - maeModel / maeBase) * 100)));
   bind('n-test', int.format(N));
   bind('n-rows', int.format(data.meta.rows_after_cleaning));
+  const lagOne = (data.importance || []).find((d) => d.feature === 'price_lag_1');
+  if (lagOne) bind('imp-top', num(lagOne.importance, 3));
   bind('last-when', stamp(time(last)));
   bind('last-market', num(market[last]));
   bind('last-model', gapText(last).model);
@@ -207,7 +350,7 @@ function start(data) {
   }
 
   // ── Time axis ─────────────────────────────────────────────
-  function timeTicks(i0, i1, x, minGap) {
+  function timeTicks(i0, i1, x, minGap, left, right) {
     const len = i1 - i0 + 1;
     const mode = len <= 72 ? 'h6' : len <= 24 * 12 ? 'day' : len <= 24 * 75 ? 'week' : 'month';
     const ticks = [];
@@ -223,14 +366,21 @@ function start(data) {
     if (mode !== 'h6' && (!ticks.length || x(ticks[0].i) - x(i0) > minGap)) {
       ticks.unshift({ i: i0, label: dayShort(time(i0)), strong: false, edge: true });
     }
-    // Keep labels that have room; strong ones first.
+    // Keep labels that have room; strong ones first. A label near an edge is set flush with it,
+    // so the test is on the space each label takes and not only on the distance between ticks.
     const placed = [];
-    const fits = (px) => placed.every((q) => Math.abs(q - px) >= minGap);
     for (const pass of [true, false]) {
       for (const t of ticks) {
         if (!!t.strong !== pass) continue;
         const px = x(t.i);
-        if (fits(px)) { placed.push(px); t.show = true; }
+        const w = labelWidth(t.label, t.strong ? 500 : 400);
+        t.anchor = t.edge || px < left + 24 ? 'start' : px > right - 24 ? 'end' : 'middle';
+        const from = t.anchor === 'start' ? px : t.anchor === 'end' ? px - w : px - w / 2;
+        const to = from + w;
+        if (placed.every((q) => Math.abs(q.px - px) >= minGap && (from - q.to >= 8 || q.from - to >= 8))) {
+          placed.push({ px, from, to });
+          t.show = true;
+        }
       }
     }
     return ticks;
@@ -242,8 +392,7 @@ function start(data) {
       const px = x(t.i);
       if (!t.edge) S('line', { class: 'tickmark', x1: px, x2: px, y1: yBase, y2: yBase + (t.show ? 5 : 3) }, svg);
       if (t.show) {
-        const anchor = t.edge || px < left + 24 ? 'start' : px > right - 24 ? 'end' : 'middle';
-        const text = S('text', { x: px, y: yBase + 18, 'text-anchor': anchor, class: t.strong ? 'strong-tick' : '' }, svg);
+        const text = S('text', { x: px, y: yBase + 18, 'text-anchor': t.anchor, class: t.strong ? 'strong-tick' : '' }, svg);
         text.textContent = t.label;
       }
     }
@@ -271,8 +420,8 @@ function start(data) {
     const right = W - M.r;
     const x = lin(i0, i1, left, right);
     const perHour = (right - left) / state.len;
-    const weight = perHour < 1 ? 'dense' : perHour < 2.5 ? 'medium' : '';
-    const ticks = timeTicks(i0, i1, x, small ? 52 : 64);
+    const weight = perHour < 0.2 ? 'dense packed' : perHour < 1 ? 'dense' : perHour < 2.5 ? 'medium' : '';
+    const ticks = timeTicks(i0, i1, x, small ? 52 : 64, left, right);
 
     // Price panel
     let lo = Infinity; let hi = -Infinity;
@@ -339,6 +488,7 @@ function start(data) {
 
     priceBox.replaceChildren(svgP);
     fundBox.replaceChildren(svgF);
+    tip.hidden = true;   // it belonged to the chart that was just replaced
     Object.assign(ex, { W, x, yP, yF, pH, fH });
 
     // Readout and controls
@@ -348,17 +498,21 @@ function start(data) {
     const b = time(i1);
     const sameMonth = a.getUTCMonth() === b.getUTCMonth();
     const span = sameMonth ? `${a.getUTCDate()}\u2013${dayLong(b)}` : `${dayShort(a)} \u2013 ${dayLong(b)}`;
-    // The error and its unit stay on one line when the readout wraps.
-    const mae = H('span', 'nowrap');
-    mae.append('MAE in view ', H('b', null, (err / state.len).toFixed(2)), ' €/MWh');
-    readout.replaceChildren(H('b', null, span), ` · ${int.format(state.len)} h · `, mae);
+    const hours = ` · ${int.format(state.len)} h`;
+    const error = num(err / state.len);
+    if (readout.textContent !== `${span}${hours} · MAE in view ${error} €/MWh`) {
+      // The error and its unit stay on one line when the readout wraps.
+      const mae = H('span', 'nowrap');
+      mae.append('MAE in view ', H('b', null, error), ' €/MWh');
+      readout.replaceChildren(H('b', null, span), hours, H('span', 'sep', ' · '), mae);
+    }
     $$('.seg button').forEach((btn) => {
       const want = btn.dataset.len === 'all' ? N : +btn.dataset.len;
       btn.setAttribute('aria-pressed', String(want === state.len));
     });
     const [prev, next] = $$('.range .stepper button');
-    prev.disabled = state.start <= 0;
-    next.disabled = state.start + state.len >= N;
+    setOff(prev, state.start <= 0);
+    setOff(next, state.start + state.len >= N);
 
     drawBrush();
     if (tableDetails.open) drawTable();
@@ -388,7 +542,12 @@ function start(data) {
     ]);
     const figRect = fig.getBoundingClientRect();
     const boxRect = priceBox.getBoundingClientRect();
-    placeTip(tip, fig, boxRect.left - figRect.left + px, clientY - figRect.top);
+    const fundRect = fundBox.getBoundingClientRect();
+    // The values under the pointer: the two price dots, or the load stack in the lower panel.
+    const ys = clientY >= fundRect.top
+      ? [fundRect.top - figRect.top + ex.yF(load[i]), fundRect.top - figRect.top + ex.yF(0)]
+      : [boxRect.top - figRect.top + ex.yP(model[i]), boxRect.top - figRect.top + ex.yP(market[i])];
+    placeTip(tip, fig, boxRect.left - figRect.left + px, clientY - figRect.top, [Math.min(...ys), Math.max(...ys)]);
   }
 
   function hideHover() {
@@ -405,7 +564,8 @@ function start(data) {
 
   for (const box of [priceBox, fundBox]) {
     box.addEventListener('pointermove', (e) => { if (ex.x) hoverAt(indexFromEvent(e, box), e.clientY); });
-    box.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideHover(); });
+    box.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideHover(); });
+    box.addEventListener('pointercancel', hideHover);   // the touch became a scroll
     box.addEventListener('click', (e) => {
       if (!ex.x) return;
       const i = indexFromEvent(e, box);
@@ -470,24 +630,39 @@ function start(data) {
   }
 
   {
-    let grab = null;
+    let down = null;   // the press in progress: where it began, what it took hold of
     const idxAt = (e) => {
       const r = brush.getBoundingClientRect();
       return ((e.clientX - r.left) / r.width) * last;
     };
     brush.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
       const i = idxAt(e);
       const inside = i >= state.start && i <= state.start + state.len - 1;
-      if (!inside) setStart(i - state.len / 2);
-      grab = i - state.start;
-      if (!inside) grab = state.len / 2;
+      down = { x: e.clientX, y: e.clientY, inside, grab: inside ? i - state.start : state.len / 2, start: state.start, moved: false };
       brush.setPointerCapture(e.pointerId);
-      e.preventDefault();
     });
-    brush.addEventListener('pointermove', (e) => { if (grab != null) setStart(idxAt(e) - grab); });
-    const end = () => { grab = null; };
-    brush.addEventListener('pointerup', end);
-    brush.addEventListener('pointercancel', end);
+    brush.addEventListener('pointermove', (e) => {
+      if (!down) return;
+      if (!down.moved) {
+        // A drag starts once the pointer has moved sideways; a vertical swipe is left to the page.
+        const dx = Math.abs(e.clientX - down.x);
+        const mouse = e.pointerType === 'mouse';
+        if (dx < (mouse ? 3 : 8) || (!mouse && dx < Math.abs(e.clientY - down.y))) return;
+        down.moved = true;
+      }
+      setStart(idxAt(e) - down.grab);
+    });
+    brush.addEventListener('pointerup', (e) => {
+      // A press beside the window that did not become a drag centres the window there.
+      if (down && !down.moved && !down.inside) setStart(idxAt(e) - state.len / 2);
+      down = null;
+    });
+    // The browser took the gesture over (the page scrolls): the window goes back where it was.
+    brush.addEventListener('pointercancel', () => {
+      if (down && down.moved) setStart(down.start);
+      down = null;
+    });
     brush.addEventListener('keydown', (e) => {
       const stepSmall = state.len <= 48 ? 6 : 24;
       const map = { ArrowLeft: -stepSmall, ArrowRight: stepSmall, ArrowDown: -stepSmall, ArrowUp: stepSmall, PageUp: state.len, PageDown: -state.len, Home: -N, End: N };
@@ -505,12 +680,32 @@ function start(data) {
     state.start = clamp(Math.round(centre - len / 2), 0, N - len);
     drawExplorer();
   }));
-  $$('.range .stepper button').forEach((btn) => btn.addEventListener('click', () => setStart(state.start + +btn.dataset.step * state.len)));
+  $$('.range .stepper button').forEach((btn) => btn.addEventListener('click', () => {
+    if (!isOff(btn)) setStart(state.start + +btn.dataset.step * state.len);
+  }));
 
   // ── Table view ────────────────────────────────────────────
+  let tableKey = '';
+  function markPinnedRow(host) {
+    $('.is-pinned', host)?.classList.remove('is-pinned');
+    $('.pin-tag', host)?.remove();
+    const row = $('tbody', host)?.rows[state.pin - state.start];
+    if (!row) return;
+    // The pinned hour is marked in words as well as by colour.
+    row.classList.add('is-pinned');
+    row.cells[0].appendChild(H('span', 'pin-tag', 'pinned'));
+  }
+
+  // With all 3,475 hours listed, a rebuild takes a quarter of a second: the rows are kept while
+  // the window stays the same, and a new pin only moves the mark.
   function drawTable() {
     const host = $('.table-scroll', tableDetails);
+    const key = `${state.start}:${state.len}`;
+    if (key === tableKey && host.firstChild) { markPinnedRow(host); return; }
     const table = H('table', 'plain');
+    const caption = table.createCaption();
+    caption.className = 'vh';
+    caption.textContent = `Hours from ${stamp(time(state.start))} to ${stamp(time(state.start + state.len - 1))}`;
     const head = table.createTHead().insertRow();
     for (const label of ['Hour (UTC)', 'Market €/MWh', 'Model €/MWh', 'Model \u2212 market', 'Load MW', 'Wind MW', 'Solar MW', 'Net load MW']) {
       const th = H('th', null, label);
@@ -520,12 +715,13 @@ function start(data) {
     const body = table.createTBody();
     for (let i = state.start; i < state.start + state.len; i++) {
       const row = body.insertRow();
-      if (i === state.pin) row.className = 'is-pinned';
       const d = time(i);
       const cells = [`${dayLong(d)} ${hh(d)}`, num(market[i]), gapText(i).model, gapText(i).diff, int.format(load[i]), int.format(wind[i]), int.format(solar[i]), int.format(net[i])];
       for (const c of cells) row.insertCell().textContent = c;
     }
     host.replaceChildren(table);
+    tableKey = key;
+    markPinnedRow(host);
   }
   tableDetails.addEventListener('toggle', () => { if (tableDetails.open) drawTable(); });
 
@@ -535,6 +731,8 @@ function start(data) {
   const tipDay = $('#tip-day');
   const thrInput = $('#thr');
   const thrOut = $('#thr-out');
+  let announce = false;
+  state.thr = +thrInput.value || 0;
 
   function dayRange(i) {
     const dayStart = Math.floor((t0 + i * HOUR) / DAY) * DAY;
@@ -546,25 +744,31 @@ function start(data) {
   function drawDesk() {
     const i = state.pin;
     const sig = signalOf(diff[i], state.thr);
-    $('#desk-when').textContent = stamp(time(i));
-    $('#desk-market').textContent = `${num(market[i])} €/MWh`;
-    $('#desk-model').textContent = `${gapText(i).model} €/MWh`;
-    $('#desk-diff').textContent = `${gapText(i).diff} €/MWh`;
+    setText($('#desk-when'), stamp(time(i)));
+    setText($('#desk-market'), `${num(market[i])} €/MWh`);
+    const shown = gapText(i, state.thr);
+    setText($('#desk-model'), `${shown.model} €/MWh`);
+    setText($('#desk-diff'), `${shown.diff} €/MWh`);
     const verdict = $('#desk-verdict');
     verdict.dataset.signal = sig;
     $('use', verdict).setAttribute('href', SIGNAL_ICON[sig]);
-    $('strong', verdict).textContent = SIGNAL_TEXT[sig];
+    setText($('strong', verdict), SIGNAL_TEXT[sig]);
+    // One line for screen readers, written after the reader's own action and not on a redraw.
+    if (announce) {
+      announce = false;
+      setText($('#desk-live'), `${stamp(time(i))}: market ${num(market[i])}, model ${shown.model} €/MWh, ${SIGNAL_TEXT[sig]}`);
+    }
 
     const { a, b, dayStart } = dayRange(i);
     $$('[data-pin]').forEach((btn) => {
       const v = btn.dataset.pin;
-      if (v === 'last') btn.disabled = i === last;
-      else if (v === '-24') btn.disabled = a === 0;
-      else if (v === '24') btn.disabled = b === last;
-      else btn.disabled = +v < 0 ? i === 0 : i === last;
+      if (v === 'last') setOff(btn, i === last);
+      else if (v === '-24') setOff(btn, a === 0);
+      else if (v === '24') setOff(btn, b === last);
+      else setOff(btn, +v < 0 ? i === 0 : i === last);
     });
 
-    $('#desk-day-label').textContent = dayLong(new Date(dayStart));
+    setText($('#desk-day-label'), dayLong(new Date(dayStart)));
 
     const W = dayBox.clientWidth;
     if (W) {
@@ -643,6 +847,7 @@ function start(data) {
       }
       dayBox.replaceChildren(svg);
       dayBox._geom = { xc, y, m };
+      tipDay.hidden = true;
     }
 
     // Counts: this day and the whole test set
@@ -657,53 +862,80 @@ function start(data) {
       return parts.join(', ');
     };
     const hours = b - a + 1;
-    $('#desk-summary').textContent =
+    setText($('#desk-summary'),
       `${dayLong(new Date(dayStart))}${hours < 24 ? ` (${hours} hours in the test set)` : ''}: ${say(count(a, b))}. ` +
-      `All ${int.format(N)} test hours: ${say(count(0, last))}.`;
+      `All ${int.format(N)} test hours: ${say(count(0, last))}.`);
 
     const t = state.thr;
-    thrOut.textContent = `${t.toFixed(1)} €/MWh` + (t === 0 ? ' · the rule in main.py, no hold band' : t === 1 ? ' · the default in prompt_curve_signal.py' : '');
+    const note = t === 0 ? 'the rule in main.py, no hold band' : t === 1 ? 'the default in prompt_curve_signal.py' : '';
+    setText(thrOut, `${t.toFixed(1)} €/MWh${note ? ` · ${note}` : ''}`);
+    thrInput.setAttribute('aria-valuetext', `${t.toFixed(1)} €/MWh${note ? `, ${note}` : ''}`);
   }
 
-  dayBox.addEventListener('pointermove', (e) => {
-    const k = e.target?.dataset?.i;
-    if (k == null) { tipDay.hidden = true; return; }
-    const i = +k;
+  // Values of one hour of the day chart: on hover, and on a tap, which has no hover. The hour is
+  // read from the position, because a touch keeps reporting the bar it started on.
+  const dayHourAt = (e) => {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const k = el && dayBox.contains(el) ? el.dataset?.i : null;
+    return k == null ? null : +k;
+  };
+  function showDay(i, clientY) {
+    if (i == null) { tipDay.hidden = true; return; }
     const sig = signalOf(diff[i], state.thr);
+    const shown = gapText(i, state.thr);
     fillTip(tipDay, stamp(time(i)), [
       { key: 'market', label: 'Market', value: `${num(market[i])} €/MWh` },
-      { key: 'model', label: 'Model', value: `${gapText(i).model} €/MWh` },
-      { label: 'Model \u2212 market', value: gapText(i).diff },
+      { key: 'model', label: 'Model', value: `${shown.model} €/MWh` },
+      { label: 'Model \u2212 market', value: shown.diff },
     ], SIGNAL_TEXT[sig]);
     const host = dayHost.getBoundingClientRect();
     const box = dayBox.getBoundingClientRect();
-    placeTip(tipDay, dayHost, box.left - host.left + dayBox._geom.xc(time(i).getUTCHours()), e.clientY - host.top);
-  });
-  dayBox.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') tipDay.hidden = true; });
+    const g = dayBox._geom;
+    const ys = [box.top - host.top + g.y(0), box.top - host.top + g.y(diff[i])];
+    placeTip(tipDay, dayHost, box.left - host.left + g.xc(time(i).getUTCHours()), clientY - host.top, [Math.min(...ys), Math.max(...ys)]);
+  }
+  dayBox.addEventListener('pointermove', (e) => showDay(dayHourAt(e), e.clientY));
+  dayBox.addEventListener('pointerdown', (e) => showDay(dayHourAt(e), e.clientY));
+  dayBox.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') tipDay.hidden = true; });
+  dayBox.addEventListener('pointercancel', () => { tipDay.hidden = true; });
   dayBox.addEventListener('click', (e) => {
-    const k = e.target?.dataset?.i;
-    if (k != null) setPin(+k, true);
+    const i = dayHourAt(e);
+    if (i == null) return;
+    setPin(i, true);
+    showDay(i, e.clientY);   // the redraw took the tooltip down; it comes back for the pinned hour
   });
 
   $$('[data-pin]').forEach((btn) => btn.addEventListener('click', () => {
+    if (isOff(btn)) return;
     const v = btn.dataset.pin;
     setPin(v === 'last' ? last : state.pin + +v, true);
   }));
-  thrInput.addEventListener('input', () => { state.thr = +thrInput.value; drawDesk(); });
+  thrInput.addEventListener('input', () => {
+    const before = signalOf(diff[state.pin], state.thr);
+    state.thr = +thrInput.value;
+    announce = signalOf(diff[state.pin], state.thr) !== before;
+    drawDesk();
+  });
 
   {
     const d = time(worst);
     $('#miss-text').textContent =
-      `On ${dayLong(d)} at ${hh(d)} UTC the market cleared at ${num(market[worst])} €/MWh and the model said ${num(model[worst])}. ` +
-      `Wind output was ${gw(wind[worst])} GW.`;
+      `On ${dayLong(d)} at ${hh(d)} UTC the market price was ${num(market[worst])}\u00a0€/MWh and the forecast ${num(model[worst])}.`;
     $('#miss-pin').addEventListener('click', () => {
       setPin(worst, true);
-      $('#desk').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      // Centred where the panel fits under the header, otherwise from its first line.
+      const desk = $('#desk');
+      const room = window.innerHeight - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+      desk.scrollIntoView({
+        block: desk.offsetHeight + 32 > room ? 'start' : 'center',
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
     });
   }
 
   function setPin(i, reveal) {
     state.pin = clamp(i, 0, last);
+    announce = true;
     if (reveal && (state.pin < state.start || state.pin >= state.start + state.len)) {
       state.start = clamp(Math.round(state.pin - state.len / 2), 0, N - state.len);
     }
@@ -746,9 +978,9 @@ function start(data) {
       text.textContent = num(v, dom.decimals);
     }
 
-    // Quarter ticks
+    // Month ticks, with a label on each quarter that has room for one
     S('line', { class: 'axisline', x1: left, x2: right, y1: Hh - m.b, y2: Hh - m.b }, svg);
-    let lastLabel = -Infinity;
+    const quarters = [];
     for (let k = 0; k < nDays; k++) {
       const d = new Date(h0 + k * DAY);
       if (d.getUTCDate() !== 1) continue;
@@ -756,14 +988,26 @@ function start(data) {
       const px = x(k);
       const quarter = mo % 3 === 0;
       S('line', { class: 'tickmark', x1: px, x2: px, y1: Hh - m.b, y2: Hh - m.b + (quarter ? 5 : 3) }, svg);
+      if (!quarter || px > right - 20) continue;
+      const first = !quarters.length;
       // On a phone the first tick (October 2018) would read as "Oct 2019" next to the year label, so it stays bare.
-      const bare = small && mo !== 0 && lastLabel === -Infinity && px < left + 24;
-      if (quarter && !bare && px - lastLabel > (small ? 30 : 60) && px < right - 20) {
-        const text = S('text', { x: px, y: Hh - m.b + 18, 'text-anchor': px < left + 24 ? 'start' : 'middle', class: mo === 0 ? 'strong-tick' : '' }, svg);
-        const year = d.getUTCFullYear();
-        if (small) text.textContent = mo === 0 ? String(year) : MON[mo];
-        else text.textContent = mo === 0 || lastLabel === -Infinity ? `${MON[mo]} ${year}` : MON[mo];
-        lastLabel = px;
+      if (small && first && mo !== 0) { quarters.push(null); continue; }
+      const year = d.getUTCFullYear();
+      const label = small ? (mo === 0 ? String(year) : MON[mo]) : (mo === 0 || first ? `${MON[mo]} ${year}` : MON[mo]);
+      const w = labelWidth(label, mo === 0 ? 500 : 400);
+      const anchor = px < left + 24 ? 'start' : 'middle';
+      const from = anchor === 'start' ? px : px - w / 2;
+      quarters.push({ px, label, anchor, from, to: from + w, strong: mo === 0 });
+    }
+    // The labels with a year go first; the others are kept where they clear what is already placed.
+    const kept = [];
+    for (const pass of [true, false]) {
+      for (const q of quarters) {
+        if (!q || q.strong !== pass) continue;
+        if (!kept.every((p) => q.from - p.to >= 10 || p.from - q.to >= 10)) continue;
+        kept.push(q);
+        const text = S('text', { x: q.px, y: Hh - m.b + 18, 'text-anchor': q.anchor, class: q.strong ? 'strong-tick' : '' }, svg);
+        text.textContent = q.label;
       }
     }
 
@@ -778,25 +1022,32 @@ function start(data) {
     // The split labels sit above the frame so they stay clear of the price extremes.
     S('line', { class: 'ref', x1: x(split), x2: x(split), y1: m.t - 20, y2: Hh - m.b }, svg);
     const trainText = S('text', { class: 'note-text', x: x(split) - 8, y: m.t - 9, 'text-anchor': 'end' }, svg);
-    trainText.textContent = small ? 'Training' : 'Training, first 80 %';
+    trainText.textContent = small ? 'Training' : 'Training, first 80%';
     const testText = S('text', { class: 'note-text', x: x(split) + 8, y: m.t - 9 }, svg);
-    testText.textContent = small ? 'Test' : 'Test, last 20 %';
+    testText.textContent = small ? 'Test' : 'Test, last 20%';
 
     // The two extremes of the period
     const kMin = Hd.min.indexOf(lo);
     const kMax = Hd.max.indexOf(hi);
-    const mark = (k, v, anchor, dx, withDate) => {
+    const mark = (k, v, anchor) => {
       S('circle', { class: 'dot dot-market', cx: x(k), cy: y(v), r: 4 }, svg);
-      const text = S('text', { class: 'note-text', x: x(k) + dx, y: y(v) + 4, 'text-anchor': anchor }, svg);
-      text.textContent = withDate ? `${num(v)} · ${dayLong(new Date(h0 + k * DAY))}` : num(v);
+      const at = x(k) + (anchor === 'start' ? 9 : -9);
+      const dated = `${num(v)} · ${dayLong(new Date(h0 + k * DAY))}`;
+      // The date is added where the label then stays inside the frame and clear of the split line.
+      const w = labelWidth(dated);
+      const from = anchor === 'start' ? at : at - w;
+      const clear = from >= left && from + w <= right && (from > x(split) + 6 || from + w < x(split) - 6);
+      const text = S('text', { class: 'note-text', x: at, y: y(v) + 4, 'text-anchor': anchor }, svg);
+      text.textContent = clear ? dated : num(v);
     };
-    mark(kMin, lo, 'start', 9, true);
-    mark(kMax, hi, 'end', -9, !small);   // on a phone the date would run across the split line
+    mark(kMin, lo, 'start');
+    mark(kMax, hi, 'end');
 
     const cross = S('line', { class: 'cross', y1: m.t, y2: Hh - m.b, visibility: 'hidden' }, svg);
     S('rect', { class: 'hit', x: left, y: 0, width: right - left, height: Hh - m.b + 4 }, svg);
     histBox.replaceChildren(svg);
-    Object.assign(hist, { x, W, cross, m });
+    tipHist.hidden = true;
+    Object.assign(hist, { x, y, W, cross, m });
   }
 
   function hideHistory() {
@@ -819,11 +1070,13 @@ function start(data) {
       { label: 'Lowest hour', value: num(Hd.min[k]) },
     ], h0 + k * DAY >= Math.floor(t0 / DAY) * DAY ? 'Test set' : 'Training set');
     const f = histFig.getBoundingClientRect();
-    placeTip(tipHist, histFig, r.left - f.left + cx, e.clientY - f.top);
+    placeTip(tipHist, histFig, r.left - f.left + cx, e.clientY - f.top, [r.top - f.top + hist.y(Hd.max[k]), r.top - f.top + hist.y(Hd.min[k])]);
   }
   histBox.addEventListener('pointermove', showHistory);
   histBox.addEventListener('pointerdown', showHistory);
-  histBox.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideHistory(); });
+  histBox.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideHistory(); });
+  histBox.addEventListener('click', showHistory);   // a pen without hover: leave comes before the click
+  histBox.addEventListener('pointercancel', hideHistory);
 
   // A touch has no "leave": values shown by a tap stay until the next tap outside that chart.
   document.addEventListener('pointerdown', (e) => {
@@ -845,24 +1098,39 @@ function start(data) {
       const bar = H('span', 'bar bar-model');
       bar.style.setProperty('--w', `${((d.importance / max) * 100).toFixed(2)}%`);
       track.appendChild(bar);
-      row.append(label, track, H('span', 'bar-value', d.importance.toFixed(3)));
+      row.append(label, track, H('span', 'bar-value', num(d.importance, 3)));
       return row;
     }));
   }
 
+  // ── QA table ──────────────────────────────────────────────
+  // The table in the page is the report of the committed run; a rebuilt data file replaces it.
+  if (data.qa?.stats) {
+    const columns = ['price', 'load', 'wind', 'solar'];
+    $$('#qa-table tr[data-stat]').forEach((row) => {
+      const stat = data.qa.stats[row.dataset.stat];
+      if (!stat) return;
+      $$('td', row).forEach((cell, k) => {
+        const v = stat[columns[k]];
+        if (typeof v === 'number') cell.textContent = k === 0 ? num(v) : int.format(Math.round(v));
+      });
+    });
+  }
+
   // ── Commentary log ────────────────────────────────────────
   {
+    // The three prompts of the current module first, then the two older entries, then anything else.
     const names = [
-      ['Explain electricity price drivers', 'Drivers'],
-      ['You are an electricity market analyst', 'Drivers, analyst role'],
       ['Forecast price:', 'Signal'],
       ['Write a short electricity market summary', 'Summary'],
       ['Explain why these features', 'Features'],
+      ['Explain electricity price drivers', 'Drivers'],
+      ['You are an electricity market analyst', 'Drivers, analyst role'],
     ];
-    const entries = (data.llm_log || []).map((entry, k) => ({
-      ...entry,
-      title: (names.find(([prefix]) => entry.prompt.startsWith(prefix)) || [null, `Entry ${k + 1}`])[1],
-    }));
+    const entries = (data.llm_log || []).map((entry, k) => {
+      const known = names.findIndex(([prefix]) => entry.prompt.startsWith(prefix));
+      return { ...entry, order: known < 0 ? names.length + k : known, title: known < 0 ? `Entry ${k + 1}` : names[known][1] };
+    }).sort((a, b) => a.order - b.order);
     const tabs = $('.log-tabs');
     const panel = $('.log-panel');
     if (entries.length) {
@@ -881,17 +1149,17 @@ function start(data) {
         btn.type = 'button';
         btn.id = `log-tab-${k}`;
         btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-controls', panel.id);
         btn.addEventListener('click', () => show(k));
         btn.addEventListener('keydown', (e) => {
-          const move = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-          if (!move) return;
+          const to = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1, Home: 0, End: entries.length - 1 }[e.key];
+          if (to == null) return;
           e.preventDefault();
-          show((k + move + entries.length) % entries.length, true);
+          show((to + entries.length) % entries.length, true);
         });
         tabs.appendChild(btn);
       });
-      const first = entries.findIndex((e) => e.title === 'Signal');
-      show(first < 0 ? 0 : first);
+      show(0);
     }
   }
 
@@ -914,9 +1182,22 @@ function start(data) {
     drawExplorer();
     drawHistory();
     drawDesk();
+    syncScrollers();
   }
 
   drawAll();
+  // The address may name a section (…/#signal). The charts have just pushed it down, so the page goes
+  // there again: one frame later, after the browser has made its own correction for the new heights.
+  const arrival = performance.getEntriesByType?.('navigation')[0]?.type ?? 'navigate';
+  const toSection = () => {
+    // Not after a reload or a step back: there the browser restores the place the reader had.
+    if (readerMoved || arrival !== 'navigate' || location.hash.length < 2) return;
+    let target = null;
+    try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* not an id */ }
+    if (target) target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  };
+  const afterFrame = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
+  afterFrame(toSection);
   let lastWidth = document.documentElement.clientWidth;
   new ResizeObserver(() => {
     const w = document.documentElement.clientWidth;
@@ -924,5 +1205,5 @@ function start(data) {
     lastWidth = w;
     schedule(drawAll);
   }).observe(document.documentElement);
-  if (document.fonts?.ready) document.fonts.ready.then(drawAll);
+  if (document.fonts?.ready) document.fonts.ready.then(() => { drawAll(); afterFrame(toSection); });
 }
