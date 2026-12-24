@@ -14,7 +14,9 @@ def create_features(df):
     df["price_lag_24"] = df["price"].shift(24)
     df["price_lag_168"] = df["price"].shift(168)
 
-    df["rolling_mean_24"] = df["price"].rolling(24).mean()
+    # mean of the 24 hours before this one; without the shift the window
+    # would include the price being forecast
+    df["rolling_mean_24"] = df["price"].shift(1).rolling(24).mean()
 
     df["price_volatility_24"] = df["price"].rolling(24).std()
     df["price_volatility_72"] = df["price"].rolling(72).std()
